@@ -20,6 +20,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -171,16 +176,31 @@ fun GradientButton(
                 )
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text,
-            color = if (enabled) C.Ink else C.TextDim,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp
-        )
+        FitText(text, if (enabled) C.Ink else C.TextDim, FontWeight.SemiBold)
     }
+}
+
+/** Texto de botón en una sola línea: si no cabe, reduce la letra. */
+@Composable
+fun FitText(text: String, color: Color, weight: FontWeight) {
+    var size by remember(text) { mutableFloatStateOf(16f) }
+    var ready by remember(text) { mutableStateOf(false) }
+    Text(
+        text,
+        color = color,
+        fontWeight = weight,
+        fontSize = size.sp,
+        maxLines = 1,
+        softWrap = false,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.drawWithContent { if (ready) drawContent() },
+        onTextLayout = { r ->
+            if (r.hasVisualOverflow && size > 11f) size -= 1f else ready = true
+        }
+    )
 }
 
 @Composable
@@ -191,10 +211,10 @@ fun GhostButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit
             .clip(RoundedCornerShape(28.dp))
             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 22.dp),
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = C.Text, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+        FitText(text, C.Text, FontWeight.Medium)
     }
 }
 

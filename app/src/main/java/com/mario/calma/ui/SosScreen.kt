@@ -52,10 +52,8 @@ fun SosScreen(onClose: () -> Unit, onSafe: () -> Unit, onQuick: () -> Unit) {
             Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GhostButton("⚡ Apuntarlo", Modifier.weight(1f), onClick = onQuick)
-                GradientButton("🕊️ Espacio seguro", Modifier.weight(1f), colors = listOf(C.Teal, C.Sky), onClick = onSafe)
-            }
+            GradientButton("🕊️ Ir a mi espacio seguro", Modifier.fillMaxWidth(), colors = listOf(C.Teal, C.Sky), onClick = onSafe)
+            GhostButton("⚡ Apuntar este momento", Modifier.fillMaxWidth(), onClick = onQuick)
             Text(
                 "Si sientes que no puedes más o piensas en hacerte daño, llama al 024 (gratuito, 24 h) o al 112.",
                 color = C.TextDim.copy(alpha = 0.75f), fontSize = 12.sp, textAlign = TextAlign.Center,
