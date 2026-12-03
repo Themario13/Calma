@@ -100,7 +100,7 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
     var therapyNote by remember { mutableStateOf(existing?.therapyNote ?: "") }
 
     // Personas / lugares
-    var overrides by remember { mutableStateOf(mapOf<String, String>()) }
+    var overrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var manualPeople by remember { mutableStateOf(existing?.people?.toSet() ?: emptySet()) }
     var manualPlaces by remember { mutableStateOf(existing?.places?.toSet() ?: emptySet()) }
     var addText by remember { mutableStateOf("") }
@@ -118,12 +118,12 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
     var questions by remember { mutableStateOf<List<Question>>(emptyList()) }
     var asked by remember { mutableStateOf(false) }
     var answers by remember {
-        mutableStateOf(
+        mutableStateOf<Map<String, String>>(
             (existing?.qas?.associate { it.tag to it.a } ?: emptyMap()) +
                 listOfNotNull(existing?.therapyWork?.takeIf { it.isNotBlank() }?.let { "therapy" to it })
         )
     }
-    var ratings by remember { mutableStateOf(existing?.qas?.associate { it.tag to it.rating } ?: emptyMap()) }
+    var ratings by remember { mutableStateOf<Map<String, Int>>(existing?.qas?.associate { it.tag to it.rating } ?: emptyMap()) }
 
     val steps = stepsFor(questions.isNotEmpty())
     val step = steps.getOrElse(stepIdx) { S_GOOD }
