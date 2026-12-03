@@ -45,9 +45,9 @@ import java.time.LocalDate
 import kotlin.math.roundToInt
 
 private const val S_MOOD = 0
-private const val S_EMO = 1
-private const val S_ANX = 2
-private const val S_DAY = 3
+private const val S_DAY = 1
+private const val S_EMO = 2
+private const val S_ANX = 3
 private const val S_ASK = 4
 private const val S_BODY = 5
 private const val S_GOOD = 6
@@ -57,7 +57,7 @@ private const val K_PLACE = "place"
 private const val K_IGNORE = "ignore"
 
 private fun stepsFor(hasQuestions: Boolean): List<Int> = buildList {
-    add(S_MOOD); add(S_EMO); add(S_ANX); add(S_DAY)
+    add(S_MOOD); add(S_DAY); add(S_EMO); add(S_ANX)
     if (hasQuestions) add(S_ASK)
     add(S_BODY); add(S_GOOD)
 }
@@ -85,7 +85,12 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
     var copingText by remember { mutableStateOf(existing?.copingText ?: "") }
     var dayText by remember { mutableStateOf(existing?.dayText ?: "") }
     var activities by remember { mutableStateOf(existing?.activities?.toSet() ?: emptySet()) }
-    var autoAdded by remember { mutableStateOf(existing?.activities?.toSet() ?: emptySet()) }
+    var autoAdded by remember {
+        mutableStateOf(
+            existing?.let { it.activities + it.emotions + it.body + it.triggers + it.coping }?.toSet() ?: emptySet()
+        )
+    }
+    var justSuggested by remember { mutableStateOf(setOf<String>()) }
     var events by remember {
         mutableStateOf(existing?.events?.toSet() ?: Store.routineFor(localDate).map { it.label }.toSet())
     }
@@ -130,19 +135,50 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
 
     fun toggle(set: Set<String>, v: String) = if (v in set) set - v else set + v
 
+    // Al salir de "tu día": marca lo que ha entendido del texto (solo lo nuevo, puedes desmarcarlo)
     fun leaveDay() {
-        val newAuto = detected.activities.toSet() - autoAdded
-        activities = activities + newAuto
-        autoAdded = autoAdded + newAuto
-        questions = Questions.generate(
+        fun fresh(items: List<String>) = items.toSet() - autoAdded
+        val nAct = fresh(detected.activities)
+        val nEmo = fresh(detected.emotions)
+        val nBody = fresh(detected.body)
+        val nTrig = fresh(detected.triggers)
+        val nCop = fresh(detected.coping)
+        activities = activities + nAct
+        emotions = emotions + nEmo
+        body = body + nBody
+        triggers = triggers + nTrig
+        coping = coping + nCop
+        autoAdded = autoAdded + nAct + nEmo + nBody + nTrig + nCop
+        justSuggested = nEmo + nBody + nTrig + nCop
+        if (anxiety == 0f && detected.anxietyHint > 0 && existing == null) anxiety = detected.anxietyHint.toFloat()
+        detected.personFeel.forEach { (p, r) ->
+            val tag = "person:$p"
+            if (ratings[tag] == null || ratings[tag] == 0) ratings = ratings + (tag to r)
+        }
+    }
+
+    // Al salir de la ansiedad: prepara las preguntas, conservando las que ya contestaste
+    fun prepareQuestions() {
+        val gen = Questions.generate(
             date, finalPeople, finalPlaces, activities, events, anxiety.roundToInt(), anxietyDoing
         )
+        val old = (existing?.qas ?: emptyList()).filter { qa -> gen.none { it.tag == qa.tag } }.map { qa ->
+            Question("old:" + qa.tag, qa.q, qa.tag, qa.rating > 0 || qa.tag.startsWith("person:") || qa.tag.startsWith("activity:") || qa.tag.startsWith("place:"), "")
+        }
+        val oldTherapy = if (gen.none { it.tag == "therapy" } && !existing?.therapyWork.isNullOrBlank())
+            listOf(Question("therapy", "¿Qué habéis trabajado hoy en terapia?", "therapy", false, "")) else emptyList()
+        questions = gen + oldTherapy + old
+        if (questions.any { it.tag == "task" } && answers["task"].isNullOrBlank()) {
+            val sameDay = Store.tasks.filter { it.created == date }.joinToString("\n") { it.text }
+            if (sameDay.isNotBlank()) answers = answers + ("task" to sameDay)
+        }
         asked = true
     }
 
     fun next() {
         val current = step
         if (current == S_DAY) leaveDay()
+        if (current == S_ANX) prepareQuestions()
         val newSteps = stepsFor(questions.isNotEmpty())
         stepIdx = (newSteps.indexOf(current) + 1).coerceAtMost(newSteps.size - 1)
     }
@@ -268,11 +304,13 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                     S_EMO -> {
                         Title("¿Qué emociones han aparecido?")
                         Label("Elige todas las que reconozcas. Pueden convivir emociones opuestas.")
+                        if (justSuggested.any { it in Options.emotions }) SuggestedNote()
                         PillGroup(Options.emotions, emotions, C.Rose) { emotions = toggle(emotions, it) }
                     }
 
                     S_ANX -> {
                         Title("¿Has tenido ansiedad?")
+                        if (justSuggested.any { it !in Options.emotions } || (existing == null && detected.anxietyHint > 0)) SuggestedNote()
                         if (todaysLogs.isNotEmpty()) {
                             GlassCard(Modifier.fillMaxWidth(), tint = C.Peach, padding = 14.dp) {
                                 SectionLabel("Lo que apuntaste hoy")
@@ -331,14 +369,14 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                             val labels = (Store.routine.map { it.label } + events).distinct()
                             PillGroup(labels, events, C.Teal) { events = toggle(events, it) }
                         }
-                        Label("Cuéntalo como te salga: con quién has estado, dónde, qué has hecho, qué te ha movido por dentro.")
+                        WriteTip()
                         CalmaField(
                             dayText, { dayText = it },
-                            "Hoy he trabajado en casa, luego he ido a tomar algo con mis amigos y he hablado con…",
+                            "Hoy he trabajado en casa. Por la tarde he tenido psicóloga y luego he ido a tomar algo con Nerea y Pablo; con Nerea muy a gusto…",
                             minLines = 5
                         )
 
-                        if (allCandidates.isNotEmpty() || detected.activities.isNotEmpty()) {
+                        if (allCandidates.isNotEmpty() || detected.activities.isNotEmpty() || detected.emotions.isNotEmpty() || detected.body.isNotEmpty()) {
                             GlassCard(Modifier.fillMaxWidth(), tint = C.Lavender, padding = 14.dp) {
                                 SectionLabel("✨ He entendido")
                                 Spacer(Modifier.height(4.dp))
@@ -363,6 +401,8 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                                         }
                                     }
                                     detected.activities.forEach { a -> EntityChip(a, "activity") {} }
+                                    (detected.emotions + detected.body).forEach { a -> EntityChip(a, "feeling") {} }
+                                    detected.personFeel.forEach { (p, r) -> EntityChip("$p ${if (r == 3) "😊" else "😣"}", "feel") {} }
                                 }
                             }
                         }
@@ -505,11 +545,7 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (step == S_ASK) {
-                GhostButton("Saltar") {
-                    answers = answers.filterKeys { k -> questions.none { it.tag == k } }
-                    ratings = ratings.filterKeys { k -> questions.none { it.tag == k } }
-                    next()
-                }
+                GhostButton("Saltar") { next() }
             } else if (stepIdx > 0) {
                 GhostButton("Atrás") { stepIdx-- }
             }
@@ -531,12 +567,15 @@ private fun EntityChip(text: String, kind: String, onClick: () -> Unit) {
         K_PERSON -> "👤"
         K_PLACE -> "📍"
         "activity" -> "✨"
+        "feeling" -> "💭"
+        "feel" -> "💞"
         else -> "✕"
     }
     val color = when (kind) {
         K_PERSON -> C.Rose
         K_PLACE -> C.Sky
         "activity" -> C.Lavender
+        "feeling", "feel" -> C.Gold
         else -> Color.White
     }
     val ignored = kind == K_IGNORE
@@ -623,5 +662,41 @@ private fun SavedView(safeDone: Boolean, streak: Int, onClose: () -> Unit, onSaf
         GhostButton("Volver al inicio", Modifier.fillMaxWidth(), onClick = onClose)
         Spacer(Modifier.height(18.dp))
         Text("Que descanses. 🌙", color = C.TextDim.copy(alpha = 0.7f), fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun SuggestedNote() {
+    Text(
+        "✨ He marcado lo que he entendido de lo que has escrito. Cámbialo si no encaja.",
+        color = C.Gold, fontSize = 13.sp, lineHeight = 18.sp
+    )
+}
+
+@Composable
+private fun WriteTip() {
+    var open by remember { mutableStateOf(false) }
+    Column {
+        Label("Cuéntalo como te salga. Cuanto más concreto, más aprendo de ti.")
+        Text(
+            if (open) "Ocultar consejos" else "💡 ¿Cómo escribirlo?",
+            color = C.Lavender, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clickable { open = !open }
+                .padding(vertical = 6.dp)
+        )
+        AnimatedVisibility(open) {
+            GlassCard(Modifier.fillMaxWidth(), tint = C.Lavender, padding = 14.dp) {
+                listOf(
+                    "👤 Nombra a las personas: «con Nerea, Pablo y Laura» mejor que «con amigos».",
+                    "📍 Di dónde: «en casa», «en el bar», «en la oficina».",
+                    "💭 Di cómo te sentiste con cada cosa: «con Nerea muy a gusto», «en la reunión agobiado».",
+                    "⚡ Si hubo ansiedad, cuándo y qué estabas haciendo o pensando.",
+                    "✍️ No hace falta escribir mucho: 3 o 4 frases bastan.",
+                ).forEach {
+                    Text(it, color = C.Text, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 3.dp))
+                }
+            }
+        }
     }
 }

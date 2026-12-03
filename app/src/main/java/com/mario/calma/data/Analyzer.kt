@@ -12,7 +12,85 @@ object Analyzer {
         val people: List<String>,
         val places: List<String>,
         val activities: List<String>,
+        val emotions: List<String> = emptyList(),
+        val body: List<String> = emptyList(),
+        val triggers: List<String> = emptyList(),
+        val coping: List<String> = emptyList(),
+        val anxietyHint: Int = 0,
+        /** Cómo parece que te sentiste con cada persona: 1 mal, 3 bien. */
+        val personFeel: Map<String, Int> = emptyMap(),
     )
+
+    private val emotionKeys = linkedMapOf(
+        "Tranquilidad" to listOf("tranquil", "relajad", "en paz", "a gusto", "agusto"),
+        "Alegría" to listOf("feliz", "contento", "contenta", "alegr", "genial", "me he reido", "nos hemos reido", "risas", "me lo he pasado bien", "pasado genial"),
+        "Gratitud" to listOf("agradecid", "gracias a"),
+        "Ilusión" to listOf("ilusion", "emocionad", "con ganas de"),
+        "Orgullo" to listOf("orgullos"),
+        "Esperanza" to listOf("esperanz", "optimista"),
+        "Amor" to listOf("querid", "carino", "abrazo", "te quiero"),
+        "Cansancio" to listOf("cansad", "agotad", "reventad", "sin energia", "hecho polvo"),
+        "Tristeza" to listOf("triste", "llorar", "llorado", "llorando", "bajon", "de bajon", "deprimid"),
+        "Nervios" to listOf("nervios", "nerviosa", "inquiet"),
+        "Miedo" to listOf("miedo", "asustad", "pánico", "panico"),
+        "Irritabilidad" to listOf("irritab", "de mala leche", "borde", "saltaba por todo"),
+        "Frustración" to listOf("frustr", "impotencia"),
+        "Soledad" to listOf("sentido solo", "sentido sola", "siento solo", "siento sola", "soledad", "muy solo", "muy sola"),
+        "Agobio" to listOf("agobi", "abrumad", "saturad", "desbordad"),
+        "Culpa" to listOf("culpa", "culpable"),
+        "Vergüenza" to listOf("verguenza", "avergonzad", "ridiculo"),
+        "Confusión" to listOf("confus", "no se que me pasa", "perdido", "perdida"),
+        "Apatía" to listOf("apatia", "sin ganas", "desganad", "me da igual todo"),
+        "Rabia" to listOf("rabia", "enfad", "cabread", "furioso", "furiosa"),
+    )
+
+    private val bodyKeys = linkedMapOf(
+        "Pecho oprimido" to listOf("pecho", "opresion"),
+        "Palpitaciones" to listOf("palpitac", "taquicardia", "corazon a mil", "el corazon"),
+        "Respiración rápida" to listOf("me costaba respirar", "no podia respirar", "ahogo", "ahogaba", "hiperventil", "respiracion rapida"),
+        "Tensión muscular" to listOf("tension", "tenso", "tensa", "contractur", "espalda cargada", "mandibula"),
+        "Nudo en el estómago" to listOf("estomago", "nudo en la tripa", "tripa", "barriga"),
+        "Sudor" to listOf("sudor", "sudando", "sudaba"),
+        "Temblor" to listOf("tembl"),
+        "Mareo" to listOf("mare"),
+        "Dolor de cabeza" to listOf("dolor de cabeza", "migrana", "jaqueca", "me duele la cabeza"),
+        "Inquietud" to listOf("inquiet", "no podia parar", "no paraba quiet"),
+        "Nudo en la garganta" to listOf("garganta"),
+        "Cansancio físico" to listOf("agotad", "sin fuerzas", "cuerpo cansado"),
+    )
+
+    private val anxietyWords = listOf("ansiedad", "ansios", "agobi", "nervios", "angustia", "panico", "ataque", "crisis", "inquiet", "estres", "estresad", "preocupad", "rayad", "rayando")
+
+    private val triggerKeys = linkedMapOf(
+        "Trabajo / estudios" to listOf("trabajo", "curro", "examen", "jefe", "jefa", "reunion", "entrega", "clase", "proyecto"),
+        "Relaciones" to listOf("amigos", "amiga", "amigo"),
+        "Familia" to listOf("madre", "padre", "mama", "papa", "familia", "hermano", "hermana"),
+        "Pareja" to listOf("novia", "novio", "pareja"),
+        "Salud" to listOf("medico", "enfermo", "enferma", "salud", "dolor", "hospital"),
+        "Dinero" to listOf("dinero", "pagar", "factura", "alquiler", "hipoteca", "gastos"),
+        "Redes sociales" to listOf("instagram", "tiktok", "redes", "movil", "twitter"),
+        "El futuro" to listOf("futuro", "que voy a hacer", "incertidumbre"),
+        "Pensamientos repetitivos" to listOf("dar vueltas", "dando vueltas", "rumiar", "no paraba de pensar", "en bucle", "rayad", "rayando", "comiendo la cabeza"),
+        "Sitios con gente" to listOf("mucha gente", "multitud", "lleno de gente", "centro comercial", "concierto"),
+        "Un conflicto" to listOf("discut", "pelea", "bronca", "conflicto", "me han gritado", "enfadado conmigo"),
+        "Estar solo/a" to listOf("sentido solo", "sentido sola", "soledad"),
+        "Falta de sueño" to listOf("dormido poco", "dormido mal", "insomnio", "no he dormido", "sin dormir"),
+        "Cafeína" to listOf("cafeina", "mucho cafe", "tres cafes", "red bull", "monster"),
+    )
+
+    private val copingKeys = linkedMapOf(
+        "Respirar" to listOf("respir"),
+        "Mi seña / espacio seguro" to listOf("sena", "espacio seguro", "lugar seguro"),
+        "Hablar con alguien" to listOf("desahog", "lo he hablado", "le he contado", "me ha escuchado"),
+        "Caminar" to listOf("paseo", "pasear", "caminar", "caminado"),
+        "Música" to listOf("musica", "cancion"),
+        "Escribir" to listOf("escrib"),
+        "Ducha" to listOf("ducha"),
+        "Meditar" to listOf("medit"),
+    )
+
+    private val posWords = listOf("bien", "genial", "a gusto", "agusto", "reido", "risas", "feliz", "content", "apoyo", "me ha ayudado", "desahog", "carino", "tranquil", "divertid", "guay", "me encanta", "buen rato", "muy bien")
+    private val negWords = listOf("discut", "pelea", "bronca", "mal ", "fatal", "agobi", "ansiedad", "triste", "enfad", "incomod", "nervios", "tension", "me ha sentado mal", "borde", "frio", "distante", "poco")
 
     fun norm(s: String): String =
         Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
@@ -124,10 +202,39 @@ object Analyzer {
         if ("Mi pareja" in people) acts += "Pareja"
         if ("Amigos" in people) acts += "Amigos"
 
+        fun match(keys: Map<String, List<String>>) = keys.filter { (_, ks) -> ks.any { n.contains(norm(it)) } }.keys.toList()
+        val anxious = anxietyWords.any { n.contains(it) }
+        val anxietyHint = when {
+            n.contains("ataque de ansiedad") || n.contains("crisis de ansiedad") || n.contains("ataque de panico") -> 8
+            n.contains("mucha ansiedad") || n.contains("muy agobiad") || n.contains("fatal") -> 6
+            anxious -> 4
+            else -> 0
+        }
+        val finalPeople = people.filter { norm(it) !in ignored }.take(8)
+
+        // Cómo te sentiste con cada persona: mira las frases donde aparece
+        val sentences = norm(text).split(Regex("[.!?\\n;]+")).map { " " + it.replace(Regex("[^a-z0-9 ]"), " ") + " " }
+        val feel = mutableMapOf<String, Int>()
+        finalPeople.forEach { p ->
+            val key = norm(p).removePrefix("mi ").removePrefix("mis ")
+            val ss = sentences.filter { it.contains(key) }
+            if (ss.isNotEmpty()) {
+                val pos = ss.sumOf { s -> posWords.count { s.contains(it) } }
+                val neg = ss.sumOf { s -> negWords.count { s.contains(it) } }
+                if (pos > neg) feel[p] = 3 else if (neg > pos) feel[p] = 1
+            }
+        }
+
         return Result(
-            people.filter { norm(it) !in ignored }.take(8),
+            finalPeople,
             places.filter { norm(it) !in ignored }.take(6),
-            acts.toList()
+            acts.toList(),
+            emotions = match(emotionKeys),
+            body = match(bodyKeys),
+            triggers = if (anxious) match(triggerKeys) else emptyList(),
+            coping = match(copingKeys),
+            anxietyHint = anxietyHint,
+            personFeel = feel,
         )
     }
 }
