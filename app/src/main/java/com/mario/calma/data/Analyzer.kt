@@ -89,8 +89,8 @@ object Analyzer {
         "Meditar" to listOf("medit"),
     )
 
-    private val posWords = listOf("bien", "genial", "a gusto", "agusto", "reido", "risas", "feliz", "content", "apoyo", "me ha ayudado", "desahog", "carino", "tranquil", "divertid", "guay", "me encanta", "buen rato", "muy bien")
-    private val negWords = listOf("discut", "pelea", "bronca", "mal ", "fatal", "agobi", "ansiedad", "triste", "enfad", "incomod", "nervios", "tension", "me ha sentado mal", "borde", "frio", "distante", "poco")
+    private val posWords = listOf(" bien", "genial", "a gusto", "agusto", "reido", "risas", "feliz", "content", "apoyo", "me ha ayudado", "desahog", "carino", "tranquil", "divertid", "guay", "me encanta", "buen rato", "muy bien")
+    private val negWords = listOf("discut", "pelea", "bronca", " mal ", "fatal", "agobi", "ansiedad", "triste", "enfad", "incomod", "nervios", "tension", "me ha sentado mal", "borde", "frio", "distante", "poco")
 
     fun norm(s: String): String =
         Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
