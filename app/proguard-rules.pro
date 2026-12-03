@@ -1,1 +1,2 @@
 -keep class com.mario.calma.notif.** { *; }
+-keep class com.mario.calma.widget.** { *; }

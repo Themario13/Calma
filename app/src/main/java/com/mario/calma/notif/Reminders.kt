@@ -18,15 +18,25 @@ import com.mario.calma.MainActivity
 import com.mario.calma.R
 import com.mario.calma.data.Prefs
 import com.mario.calma.data.Store
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 
 object Reminders {
     const val KIND_DIARY = "diary"
     const val KIND_SAFE = "safe"
+    const val KIND_WEEKLY = "weekly"
+    const val KIND_SIGN = "sign"
+    const val KIND_MOOD = "mood"
+    const val OPEN_QUICK = "quick"
+    const val OPEN_SOS = "sos"
+
     private const val CH_DIARY = "diario"
     private const val CH_SAFE = "espacio_seguro"
+    private const val CH_OTHER = "otros"
+    private const val MAX_CUSTOM = 30
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -38,6 +48,11 @@ object Reminders {
         nm.createNotificationChannel(
             NotificationChannel(CH_SAFE, "Espacio seguro", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Recordatorio para tus minutos en tu espacio seguro"
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_OTHER, "Recordatorios extra y resumen", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Momentos para tu seña, cómo estás ahora y resumen semanal"
             }
         )
     }
@@ -54,79 +69,120 @@ object Reminders {
     }
 
     fun scheduleAll(ctx: Context) {
+        Store.init(ctx)
         val p = Prefs(ctx)
-        schedule(ctx, KIND_DIARY, p.diaryOn, p.diaryHour, p.diaryMin)
-        schedule(ctx, KIND_SAFE, p.safeOn, p.safeHour, p.safeMin)
+        val now = LocalDateTime.now()
+        schedule(ctx, pending(ctx, KIND_DIARY, 101), p.diaryOn, nextDaily(now, p.diaryHour, p.diaryMin))
+        schedule(ctx, pending(ctx, KIND_SAFE, 102), p.safeOn, nextDaily(now, p.safeHour, p.safeMin))
+        schedule(ctx, pending(ctx, KIND_WEEKLY, 103), p.weeklyOn, nextSunday(now, 20, 30))
+        val byId = Store.customReminders.associateBy { it.id }
+        for (i in 0 until MAX_CUSTOM) {
+            val r = byId[i]
+            val kind = r?.kind ?: KIND_SIGN
+            val pi = pending(ctx, kind, 1000 + i, i)
+            if (r == null) {
+                ctx.getSystemService(AlarmManager::class.java).cancel(pi)
+            } else {
+                schedule(ctx, pi, r.on, nextDaily(now, r.hour, r.min))
+            }
+        }
     }
 
-    private fun pending(ctx: Context, kind: String): PendingIntent {
+    private fun nextDaily(now: LocalDateTime, h: Int, m: Int): LocalDateTime {
+        var t = now.toLocalDate().atTime(h, m)
+        if (!t.isAfter(now.plusSeconds(5))) t = t.plusDays(1)
+        return t
+    }
+
+    private fun nextSunday(now: LocalDateTime, h: Int, m: Int): LocalDateTime {
+        var t = now.toLocalDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).atTime(h, m)
+        if (!t.isAfter(now.plusSeconds(5))) t = t.plusWeeks(1)
+        return t
+    }
+
+    private fun pending(ctx: Context, kind: String, code: Int, customId: Int = -1): PendingIntent {
         val i = Intent(ctx, ReminderReceiver::class.java)
-            .setAction("com.mario.calma.REMIND.$kind")
+            .setAction("com.mario.calma.REMIND.$code")
             .putExtra("kind", kind)
-        val code = if (kind == KIND_DIARY) 101 else 102
+            .putExtra("customId", customId)
         return PendingIntent.getBroadcast(
             ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
 
     @SuppressLint("MissingPermission")
-    private fun schedule(ctx: Context, kind: String, on: Boolean, hour: Int, min: Int) {
+    private fun schedule(ctx: Context, pi: PendingIntent, on: Boolean, at: LocalDateTime) {
         val am = ctx.getSystemService(AlarmManager::class.java)
-        val pi = pending(ctx, kind)
         am.cancel(pi)
         if (!on) return
-        val now = LocalDateTime.now()
-        var t = LocalDate.now().atTime(hour, min)
-        if (!t.isAfter(now.plusSeconds(5))) t = t.plusDays(1)
-        val ms = t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         try {
-            if (canExact(ctx)) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
-            } else {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
-            }
+            if (canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
         } catch (_: SecurityException) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
         }
     }
 
-    private val diaryTexts = listOf(
-        "Tu momento del día 🌙" to "¿Cómo te has sentido hoy? Tómate unos minutos para escribirlo.",
-        "Cierra el día con calma ✨" to "Cuéntale a tu diario qué ha pasado hoy y qué has notado.",
-        "Un ratito para ti 💜" to "Escribir lo que sientes ayuda a entenderlo. Tu diario te espera.",
-        "¿Qué tal ha ido hoy? 🌌" to "Ánimo, ansiedad, lo bueno del día… todo cuenta.",
-    )
-    private val safeTexts = listOf(
-        "Vuelve a tu espacio seguro 🕊️" to "Cinco minutos, tu seña y tu respiración. Te está esperando.",
-        "Pausa para ti 🌿" to "Haz tu seña con las manos y regresa a tu lugar seguro.",
-        "Tu refugio te espera 🌙" to "Unos minutos de calma antes de cerrar el día.",
+    private val texts = mapOf(
+        KIND_DIARY to listOf(
+            "Tu momento del día 🌙" to "¿Cómo te has sentido hoy? Tómate unos minutos para escribirlo.",
+            "Cierra el día con calma ✨" to "Cuéntale a tu diario qué ha pasado hoy y qué has notado.",
+            "Un ratito para ti 💜" to "Escribir lo que sientes ayuda a entenderlo. Tu diario te espera.",
+            "¿Qué tal ha ido hoy? 🌌" to "Ánimo, ansiedad, lo bueno del día… todo cuenta.",
+        ),
+        KIND_SAFE to listOf(
+            "Vuelve a tu espacio seguro 🕊️" to "Cinco minutos, tu seña y tu respiración. Te está esperando.",
+            "Pausa para ti 🌿" to "Haz tu seña con las manos y regresa a tu lugar seguro.",
+            "Tu refugio te espera 🌙" to "Unos minutos de calma antes de cerrar el día.",
+        ),
+        KIND_SIGN to listOf(
+            "Un momento para tu seña 🤲" to "Aunque sea un minuto: haz tu seña, respira y vuelve a tu lugar seguro.",
+            "Pausa de un minuto 🌿" to "Suelta los hombros, haz tu seña y respira tres veces.",
+        ),
+        KIND_MOOD to listOf(
+            "¿Cómo estás ahora? 🌤️" to "Apunta en 10 segundos cómo te sientes en este momento.",
+            "Chequeo rápido 💭" to "¿Hay algo de ansiedad ahora mismo? Regístralo en un toque.",
+        ),
+        KIND_WEEKLY to listOf(
+            "Tu resumen de la semana ✨" to "Mira cómo ha ido tu semana y qué patrones aparecen.",
+        ),
     )
 
     @SuppressLint("MissingPermission")
     fun show(ctx: Context, kind: String) {
         if (!notificationsAllowed(ctx)) return
         val name = Prefs(ctx).name.trim()
-        val (title, text) = (if (kind == KIND_DIARY) diaryTexts else safeTexts).random()
-        val fullText = if (name.isNotEmpty()) "$name, ${text.replaceFirstChar { it.lowercase() }}" else text
-        val open = Intent(ctx, MainActivity::class.java)
+        val (title, text) = (texts[kind] ?: texts.getValue(KIND_DIARY)).random()
+        val fullText = if (name.isNotEmpty() && kind != KIND_WEEKLY) "$name, ${text.replaceFirstChar { it.lowercase() }}" else text
+        val open = when (kind) {
+            KIND_MOOD -> OPEN_QUICK
+            else -> kind
+        }
+        val intent = Intent(ctx, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra("open", kind)
+            .putExtra("open", open)
+        val notifId = when (kind) {
+            KIND_DIARY -> 1; KIND_SAFE -> 2; KIND_WEEKLY -> 3; KIND_SIGN -> 4; else -> 5
+        }
         val contentPi = PendingIntent.getActivity(
-            ctx, if (kind == KIND_DIARY) 201 else 202, open,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            ctx, 200 + notifId, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val n = NotificationCompat.Builder(ctx, if (kind == KIND_DIARY) CH_DIARY else CH_SAFE)
+        val channel = when (kind) {
+            KIND_DIARY -> CH_DIARY; KIND_SAFE -> CH_SAFE; else -> CH_OTHER
+        }
+        val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_notif)
             .setColor(0xFFB4A0FF.toInt())
             .setContentTitle(title)
             .setContentText(fullText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(fullText))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(if (channel == CH_OTHER) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(contentPi)
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(ctx).notify(if (kind == KIND_DIARY) 1 else 2, n)
+        NotificationManagerCompat.from(ctx).notify(notifId, n)
     }
 }
 
@@ -139,6 +195,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val skip = when (kind) {
             Reminders.KIND_DIARY -> Store.entryFor(today) != null
             Reminders.KIND_SAFE -> Store.safeDoneOn(today)
+            Reminders.KIND_WEEKLY -> Store.entries.none { !it.localDate.isBefore(LocalDate.now().minusDays(7)) }
             else -> false
         }
         if (!skip) Reminders.show(context, kind)

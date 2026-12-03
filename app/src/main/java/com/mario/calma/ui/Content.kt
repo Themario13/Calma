@@ -38,8 +38,15 @@ object Options {
         "Escribir", "Ducha", "Distraerme", "Meditar", "Nada, lo dejé pasar"
     )
     val activities = listOf(
-        "Trabajo", "Estudio", "Ejercicio", "Aire libre", "Amigos", "Familia", "Pareja",
-        "Descanso", "Pantallas", "Hobby", "Lectura", "Cocinar", "Tareas de casa", "Terapia"
+        "Trabajo", "Teletrabajo", "Estudio", "Deporte", "Paseo", "Aire libre", "Amigos", "Tomar algo",
+        "Familia", "Pareja", "Descanso", "Pantallas", "Hobby", "Lectura", "Cocinar", "Tareas de casa", "Terapia"
+    )
+    val places = listOf(
+        "Casa", "Trabajo", "Calle", "Transporte", "Bar / terraza", "Cafetería", "Gimnasio", "Tiendas", "Casa de alguien", "Consulta"
+    )
+    val doingNow = listOf(
+        "Trabajando", "En una reunión", "Hablando con alguien", "Con el móvil", "Pensando", "En la cama",
+        "Comiendo", "Conduciendo / transporte", "Con gente", "Sin hacer nada", "Entrenando"
     )
 }
 

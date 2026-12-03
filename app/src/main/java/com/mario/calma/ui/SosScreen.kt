@@ -28,7 +28,7 @@ private val grounding = listOf(
 )
 
 @Composable
-fun SosScreen(onClose: () -> Unit, onSafe: () -> Unit) {
+fun SosScreen(onClose: () -> Unit, onSafe: () -> Unit, onQuick: () -> Unit) {
     var mode by remember { mutableIntStateOf(0) }
     BackHandler(onBack = onClose)
     Column(
@@ -52,7 +52,10 @@ fun SosScreen(onClose: () -> Unit, onSafe: () -> Unit) {
             Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            GradientButton("🕊️ Ir a mi espacio seguro", Modifier.fillMaxWidth(), colors = listOf(C.Teal, C.Sky), onClick = onSafe)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GhostButton("⚡ Apuntarlo", Modifier.weight(1f), onClick = onQuick)
+                GradientButton("🕊️ Espacio seguro", Modifier.weight(1f), colors = listOf(C.Teal, C.Sky), onClick = onSafe)
+            }
             Text(
                 "Si sientes que no puedes más o piensas en hacerte daño, llama al 024 (gratuito, 24 h) o al 112.",
                 color = C.TextDim.copy(alpha = 0.75f), fontSize = 12.sp, textAlign = TextAlign.Center,

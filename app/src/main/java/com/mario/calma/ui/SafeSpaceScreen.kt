@@ -31,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mario.calma.audio.Ambient
+import com.mario.calma.audio.Voice
 import com.mario.calma.data.Prefs
 import com.mario.calma.data.SafeSession
 import com.mario.calma.data.Store
@@ -103,26 +105,48 @@ fun BreathingOrb(scale: Float, progress: Float?, label: String, colors: List<Col
     }
 }
 
-private val safePrompts = listOf(
-    0.00f to "Busca una postura cómoda y haz tu seña con las manos.",
-    0.07f to "Sigue el círculo: inhala cuando crece, suelta cuando se hace pequeño.",
-    0.18f to "Si quieres, cierra los ojos. Deja que aparezca tu espacio seguro.",
-    0.32f to "¿Qué ves allí? Colores, luz, formas…",
-    0.45f to "¿Qué escuchas? Deja que esos sonidos te envuelvan.",
-    0.58f to "¿Qué sientes en la piel? La temperatura, el aire, las texturas.",
-    0.70f to "Nota tu seña entre las manos. Aquí estás a salvo.",
-    0.82f to "Guarda esta sensación. Tu seña te traerá de vuelta cuando la necesites.",
-    0.93f to "Poco a poco vuelve al presente. Mueve los dedos. Respira.",
-)
+fun safePrompts(p: Prefs, minutes: Int): List<Pair<Float, String>> {
+    val where = p.placeWhere.trim()
+    val see = p.placeSee.trim()
+    val hear = p.placeHear.trim()
+    val feel = p.placeFeel.trim()
+    val smell = p.placeSmell.trim()
+    if (minutes <= 1) {
+        return listOf(
+            0.00f to "Haz tu seña con las manos.",
+            0.15f to "Inhala cuando el círculo crece, suelta cuando se hace pequeño.",
+            0.45f to (if (where.isNotEmpty()) "Vuelve un momento a $where." else "Vuelve un momento a tu lugar seguro."),
+            0.75f to "Aquí estás a salvo. Tu seña te trae de vuelta.",
+        )
+    }
+    val list = mutableListOf(
+        0.00f to "Busca una postura cómoda y haz tu seña con las manos.",
+        0.07f to "Sigue el círculo: inhala cuando crece, suelta cuando se hace pequeño.",
+        0.18f to (if (where.isNotEmpty()) "Si quieres, cierra los ojos. Estás en $where." else "Si quieres, cierra los ojos. Deja que aparezca tu espacio seguro."),
+        0.32f to (if (see.isNotEmpty()) "Mira a tu alrededor: $see." else "¿Qué ves allí? Colores, luz, formas…"),
+        0.45f to (if (hear.isNotEmpty()) "Escucha: $hear." else "¿Qué escuchas? Deja que esos sonidos te envuelvan."),
+        0.58f to (if (feel.isNotEmpty()) "Nota en tu cuerpo: $feel." else "¿Qué sientes en la piel? La temperatura, el aire, las texturas."),
+    )
+    if (smell.isNotEmpty()) list += 0.66f to "Respira ese olor: $smell."
+    list += 0.74f to "Nota tu seña entre las manos. Aquí estás a salvo."
+    list += 0.85f to "Guarda esta sensación. Tu seña te traerá de vuelta cuando la necesites."
+    list += 0.94f to "Poco a poco vuelve al presente. Mueve los dedos. Respira."
+    return list
+}
 
 private enum class SafePhase { Setup, Running, Done }
 
 @Composable
-fun SafeSpaceScreen(prefs: Prefs, onClose: () -> Unit) {
+fun SafeSpaceScreen(prefs: Prefs, initialMinutes: Int, onClose: () -> Unit, onEditPlace: () -> Unit) {
     val ctx = LocalContext.current
     val view = LocalView.current
     var phase by remember { mutableStateOf(SafePhase.Setup) }
-    var minutes by remember { mutableIntStateOf(prefs.safeMinutes) }
+    var minutes by remember { mutableIntStateOf(if (initialMinutes > 0) initialMinutes else prefs.safeMinutes) }
+    var voiceOn by remember { mutableStateOf(prefs.voiceOn) }
+    var sound by remember { mutableStateOf(prefs.sound) }
+    val prompts = remember(minutes) { safePrompts(prefs, minutes) }
+    val voice = remember { Voice(ctx) }
+    DisposableEffect(Unit) { onDispose { voice.shutdown() } }
     var before by remember { mutableFloatStateOf(5f) }
     var after by remember { mutableFloatStateOf(3f) }
     var elapsed by remember { mutableLongStateOf(0L) }
@@ -138,6 +162,12 @@ fun SafeSpaceScreen(prefs: Prefs, onClose: () -> Unit) {
         onDispose { view.keepScreenOn = false }
     }
 
+    DisposableEffect(phase, paused, sound) {
+        val amb = Ambient(sound)
+        if (phase == SafePhase.Running && !paused) amb.start()
+        onDispose { amb.stop() }
+    }
+
     LaunchedEffect(phase, paused) {
         if (phase != SafePhase.Running || paused) return@LaunchedEffect
         var last = withFrameMillis { it }
@@ -147,13 +177,15 @@ fun SafeSpaceScreen(prefs: Prefs, onClose: () -> Unit) {
                 elapsed += (now - last)
                 last = now
             }
-            val idx = safePrompts.indexOfLast { elapsed.toFloat() / total >= it.first }
+            val idx = prompts.indexOfLast { elapsed.toFloat() / total >= it.first }
             if (idx != lastPrompt) {
                 if (lastPrompt != -1) vibrate(ctx, 60)
                 lastPrompt = idx
+                if (voiceOn && idx >= 0) voice.say(prompts[idx].second)
             }
         }
         vibrate(ctx, 500)
+        if (voiceOn) voice.say("Has vuelto. Bien hecho.")
         phase = SafePhase.Done
     }
 
@@ -189,9 +221,39 @@ fun SafeSpaceScreen(prefs: Prefs, onClose: () -> Unit) {
                         SectionLabel("Duración")
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(3, 5, 10).forEach { m ->
+                            listOf(1, 3, 5, 10).forEach { m ->
                                 Pill("$m min", minutes == m, C.Teal) { minutes = m }
                             }
+                        }
+                    }
+                    GlassCard(onClick = onEditPlace) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("🏝️", fontSize = 22.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Mi lugar seguro", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Label(
+                                    if (prefs.placeWhere.isNotBlank()) prefs.placeWhere
+                                    else "Descríbelo y la sesión te lo recordará con tus palabras"
+                                )
+                            }
+                            Text("Editar", color = C.Lavender, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    GlassCard {
+                        SectionLabel("Durante la sesión")
+                        Spacer(Modifier.height(10.dp))
+                        Pill(if (voiceOn) "🔈 Voz guía: sí" else "🔇 Voz guía: no", voiceOn, C.Teal) {
+                            voiceOn = !voiceOn; prefs.voiceOn = voiceOn
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Label("Sonido de fondo")
+                        Spacer(Modifier.height(8.dp))
+                        PillGroup(
+                            listOf("Silencio", "🌧️ Lluvia", "🌊 Mar", "🌫️ Profundo"),
+                            setOf(soundLabel(sound)), C.Teal
+                        ) { l ->
+                            sound = soundKey(l); prefs.sound = sound
                         }
                     }
                     GlassCard {
@@ -202,7 +264,7 @@ fun SafeSpaceScreen(prefs: Prefs, onClose: () -> Unit) {
                         CalmaSlider(before, { before = it }, 0f..10f, 9, anxietyColor(before.roundToInt()))
                     }
                     GradientButton("Empezar", Modifier.fillMaxWidth(), colors = listOf(C.Teal, C.Sky)) {
-                        prefs.safeMinutes = minutes
+                        if (minutes > 1) prefs.safeMinutes = minutes
                         elapsed = 0L
                         paused = false
                         phase = SafePhase.Running
@@ -212,7 +274,7 @@ fun SafeSpaceScreen(prefs: Prefs, onClose: () -> Unit) {
 
                 SafePhase.Running -> {
                     val (scale, label) = breathPhase(elapsed, 4, 2, 6, 0)
-                    val prompt = safePrompts.lastOrNull { elapsed.toFloat() / total >= it.first }?.second ?: ""
+                    val prompt = prompts.lastOrNull { elapsed.toFloat() / total >= it.first }?.second ?: ""
                     val remaining = ((total - elapsed).coerceAtLeast(0) / 1000).toInt()
                     Column(
                         Modifier
@@ -304,4 +366,18 @@ fun SafeSpaceScreen(prefs: Prefs, onClose: () -> Unit) {
             }
         }
     }
+}
+
+private fun soundLabel(k: String) = when (k) {
+    "rain" -> "🌧️ Lluvia"
+    "sea" -> "🌊 Mar"
+    "deep" -> "🌫️ Profundo"
+    else -> "Silencio"
+}
+
+private fun soundKey(l: String) = when (l) {
+    "🌧️ Lluvia" -> "rain"
+    "🌊 Mar" -> "sea"
+    "🌫️ Profundo" -> "deep"
+    else -> "none"
 }

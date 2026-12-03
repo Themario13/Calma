@@ -40,13 +40,17 @@ enum class Tab(val emoji: String, val label: String) {
 
 sealed interface Overlay {
     data class CheckIn(val date: String) : Overlay
-    data object Safe : Overlay
+    data class Safe(val minutes: Int = 0) : Overlay
     data object Sos : Overlay
     data class Detail(val date: String) : Overlay
+    data object Quick : Overlay
+    data object Routine : Overlay
+    data object SafePlace : Overlay
+    data object Weekly : Overlay
 }
 
 @Composable
-fun CalmaApp(openRequest: MutableState<String?>) {
+fun CalmaApp(openRequest: MutableState<String?>, locked: MutableState<Boolean>) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
     var onboarded by remember { mutableStateOf(prefs.onboarded) }
@@ -66,7 +70,11 @@ fun CalmaApp(openRequest: MutableState<String?>) {
     LaunchedEffect(req) {
         when (req) {
             Reminders.KIND_DIARY -> overlay = Overlay.CheckIn(Store.diaryDate().toString())
-            Reminders.KIND_SAFE -> overlay = Overlay.Safe
+            Reminders.KIND_SAFE -> overlay = Overlay.Safe()
+            Reminders.KIND_SIGN -> overlay = Overlay.Safe(1)
+            Reminders.KIND_WEEKLY -> overlay = Overlay.Weekly
+            Reminders.OPEN_QUICK -> overlay = Overlay.Quick
+            Reminders.OPEN_SOS -> overlay = Overlay.Sos
         }
         if (req != null) openRequest.value = null
     }
@@ -78,6 +86,8 @@ fun CalmaApp(openRequest: MutableState<String?>) {
                 onboarded = true
                 askNotifications()
             }
+        } else if (locked.value) {
+            LockScreen(prefs) { locked.value = false }
         } else {
             BackHandler(enabled = overlay == null && tab != Tab.Home) { tab = Tab.Home }
             BackHandler(enabled = overlay != null) { overlay = null }
@@ -94,19 +104,13 @@ fun CalmaApp(openRequest: MutableState<String?>) {
                         label = "tab"
                     ) { t ->
                         when (t) {
-                            Tab.Home -> HomeScreen(
-                                prefs = prefs,
-                                onCheckIn = { overlay = Overlay.CheckIn(it) },
-                                onSafe = { overlay = Overlay.Safe },
-                                onSos = { overlay = Overlay.Sos },
-                                onOpen = { overlay = Overlay.Detail(it) },
-                            )
+                            Tab.Home -> HomeScreen(prefs = prefs, open = { overlay = it })
                             Tab.History -> HistoryScreen(
                                 onOpen = { overlay = Overlay.Detail(it) },
                                 onCheckIn = { overlay = Overlay.CheckIn(it) },
                             )
-                            Tab.Stats -> StatsScreen()
-                            Tab.Settings -> SettingsScreen(prefs, permTick, askNotifications)
+                            Tab.Stats -> StatsScreen(onWeekly = { overlay = Overlay.Weekly })
+                            Tab.Settings -> SettingsScreen(prefs, permTick, askNotifications, open = { overlay = it })
                         }
                     }
                 }
@@ -128,23 +132,31 @@ fun CalmaApp(openRequest: MutableState<String?>) {
                 ) { o ->
                     if (o != null) {
                         CalmaBackground {
+                            val close = { overlay = null }
                             when (o) {
                                 is Overlay.CheckIn -> CheckInScreen(
                                     date = o.date,
-                                    prefs = prefs,
-                                    onClose = { overlay = null },
-                                    onSafe = { overlay = Overlay.Safe },
+                                    onClose = close,
+                                    onSafe = { overlay = Overlay.Safe() },
                                 )
-                                Overlay.Safe -> SafeSpaceScreen(prefs, onClose = { overlay = null })
+                                is Overlay.Safe -> SafeSpaceScreen(
+                                    prefs, initialMinutes = o.minutes, onClose = close,
+                                    onEditPlace = { overlay = Overlay.SafePlace }
+                                )
                                 Overlay.Sos -> SosScreen(
-                                    onClose = { overlay = null },
-                                    onSafe = { overlay = Overlay.Safe }
+                                    onClose = close,
+                                    onSafe = { overlay = Overlay.Safe() },
+                                    onQuick = { overlay = Overlay.Quick }
                                 )
                                 is Overlay.Detail -> DetailScreen(
                                     date = o.date,
-                                    onClose = { overlay = null },
+                                    onClose = close,
                                     onEdit = { overlay = Overlay.CheckIn(o.date) },
                                 )
+                                Overlay.Quick -> QuickLogScreen(onClose = close, onSos = { overlay = Overlay.Sos })
+                                Overlay.Routine -> RoutineScreen(onClose = close)
+                                Overlay.SafePlace -> SafePlaceScreen(prefs, onClose = close)
+                                Overlay.Weekly -> WeeklyScreen(onClose = close, onOpen = { overlay = Overlay.Detail(it) })
                             }
                         }
                     }

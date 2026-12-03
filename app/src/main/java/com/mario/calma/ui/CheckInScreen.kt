@@ -3,6 +3,7 @@ package com.mario.calma.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
@@ -31,27 +32,51 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mario.calma.data.Analyzer
 import com.mario.calma.data.Entry
-import com.mario.calma.data.Prefs
+import com.mario.calma.data.QA
+import com.mario.calma.data.Question
+import com.mario.calma.data.Questions
 import com.mario.calma.data.Store
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-private const val STEPS = 6
+private const val S_MOOD = 0
+private const val S_EMO = 1
+private const val S_ANX = 2
+private const val S_DAY = 3
+private const val S_ASK = 4
+private const val S_BODY = 5
+private const val S_GOOD = 6
 
+private const val K_PERSON = "person"
+private const val K_PLACE = "place"
+private const val K_IGNORE = "ignore"
+
+private fun stepsFor(hasQuestions: Boolean): List<Int> = buildList {
+    add(S_MOOD); add(S_EMO); add(S_ANX); add(S_DAY)
+    if (hasQuestions) add(S_ASK)
+    add(S_BODY); add(S_GOOD)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CheckInScreen(date: String, prefs: Prefs, onClose: () -> Unit, onSafe: () -> Unit) {
+fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
     val existing = remember(date) { Store.entryFor(date) }
     val localDate = remember(date) { LocalDate.parse(date) }
+    val todaysLogs = remember(date) { Store.quickLogsFor(date) }
 
-    var step by remember { mutableIntStateOf(0) }
+    var stepIdx by remember { mutableIntStateOf(0) }
     var saved by remember { mutableStateOf(false) }
 
     var mood by remember { mutableIntStateOf(existing?.mood ?: 0) }
     var emotions by remember { mutableStateOf(existing?.emotions?.toSet() ?: emptySet()) }
-    var anxiety by remember { mutableFloatStateOf((existing?.anxiety ?: 0).toFloat()) }
+    var anxiety by remember {
+        mutableFloatStateOf((existing?.anxiety ?: (todaysLogs.maxOfOrNull { it.intensity } ?: 0)).toFloat())
+    }
     var anxietyWhen by remember { mutableStateOf(existing?.anxietyWhen?.toSet() ?: emptySet()) }
     var anxietyDoing by remember { mutableStateOf(existing?.anxietyDoing ?: "") }
     var triggers by remember { mutableStateOf(existing?.triggers?.toSet() ?: emptySet()) }
@@ -60,6 +85,10 @@ fun CheckInScreen(date: String, prefs: Prefs, onClose: () -> Unit, onSafe: () ->
     var copingText by remember { mutableStateOf(existing?.copingText ?: "") }
     var dayText by remember { mutableStateOf(existing?.dayText ?: "") }
     var activities by remember { mutableStateOf(existing?.activities?.toSet() ?: emptySet()) }
+    var autoAdded by remember { mutableStateOf(existing?.activities?.toSet() ?: emptySet()) }
+    var events by remember {
+        mutableStateOf(existing?.events?.toSet() ?: Store.routineFor(localDate).map { it.label }.toSet())
+    }
     var noticed by remember { mutableStateOf(existing?.noticed ?: "") }
     var sleep by remember { mutableFloatStateOf(existing?.sleep ?: 7f) }
     var energy by remember { mutableIntStateOf(existing?.energy ?: 3) }
@@ -70,9 +99,72 @@ fun CheckInScreen(date: String, prefs: Prefs, onClose: () -> Unit, onSafe: () ->
     var selfCare by remember { mutableStateOf(existing?.selfCare ?: "") }
     var therapyNote by remember { mutableStateOf(existing?.therapyNote ?: "") }
 
+    // Personas / lugares
+    var overrides by remember { mutableStateOf(mapOf<String, String>()) }
+    var manualPeople by remember { mutableStateOf(existing?.people?.toSet() ?: emptySet()) }
+    var manualPlaces by remember { mutableStateOf(existing?.places?.toSet() ?: emptySet()) }
+    var addText by remember { mutableStateOf("") }
+    val detected = remember(dayText, noticed) { Analyzer.analyze(dayText + ". " + noticed) }
+
+    fun kindOf(word: String, default: String) = overrides[word] ?: default
+    val allCandidates: List<Pair<String, String>> =
+        (detected.people.map { it to K_PERSON } + detected.places.map { it to K_PLACE } +
+            manualPeople.map { it to K_PERSON } + manualPlaces.map { it to K_PLACE })
+            .distinctBy { it.first.lowercase() }
+    val finalPeople = allCandidates.filter { kindOf(it.first, it.second) == K_PERSON }.map { it.first }
+    val finalPlaces = allCandidates.filter { kindOf(it.first, it.second) == K_PLACE }.map { it.first }
+
+    // Preguntas
+    var questions by remember { mutableStateOf<List<Question>>(emptyList()) }
+    var asked by remember { mutableStateOf(false) }
+    var answers by remember {
+        mutableStateOf(
+            (existing?.qas?.associate { it.tag to it.a } ?: emptyMap()) +
+                listOfNotNull(existing?.therapyWork?.takeIf { it.isNotBlank() }?.let { "therapy" to it })
+        )
+    }
+    var ratings by remember { mutableStateOf(existing?.qas?.associate { it.tag to it.rating } ?: emptyMap()) }
+
+    val steps = stepsFor(questions.isNotEmpty())
+    val step = steps.getOrElse(stepIdx) { S_GOOD }
+
     fun toggle(set: Set<String>, v: String) = if (v in set) set - v else set + v
 
+    fun leaveDay() {
+        val newAuto = detected.activities.toSet() - autoAdded
+        activities = activities + newAuto
+        autoAdded = autoAdded + newAuto
+        questions = Questions.generate(
+            date, finalPeople, finalPlaces, activities, events, anxiety.roundToInt(), anxietyDoing
+        )
+        asked = true
+    }
+
+    fun next() {
+        val current = step
+        if (current == S_DAY) leaveDay()
+        val newSteps = stepsFor(questions.isNotEmpty())
+        stepIdx = (newSteps.indexOf(current) + 1).coerceAtMost(newSteps.size - 1)
+    }
+
     fun save() {
+        val qaList = if (asked) {
+            questions.filter { it.tag != "therapy" && it.tag != "task" }.mapNotNull { q ->
+                val a = (answers[q.tag] ?: "").trim()
+                val r = ratings[q.tag] ?: 0
+                if (a.isEmpty() && r == 0) null else QA(q.text, a, r, q.tag)
+            }
+        } else existing?.qas ?: emptyList()
+        val tw = (answers["therapy"] ?: "").trim()
+        if (asked) {
+            (answers["task"] ?: "").lines().map { it.trim().trimStart('-', '•', '*').trim() }.filter { it.isNotEmpty() }
+                .forEach { t -> if (Store.tasks.none { it.text.equals(t, true) }) Store.addTask(t) }
+        }
+        Store.learn(
+            people = finalPeople,
+            places = finalPlaces,
+            ignored = overrides.filter { it.value == K_IGNORE }.keys
+        )
         Store.upsert(
             Entry(
                 date = date,
@@ -95,12 +187,17 @@ fun CheckInScreen(date: String, prefs: Prefs, onClose: () -> Unit, onSafe: () ->
                 gratitude = listOf(g1.trim(), g2.trim(), g3.trim()).filter { it.isNotEmpty() },
                 selfCare = selfCare.trim(),
                 therapyNote = therapyNote.trim(),
+                people = finalPeople,
+                places = finalPlaces,
+                events = events.toList(),
+                qas = qaList,
+                therapyWork = if (asked) tw else existing?.therapyWork ?: "",
             )
         )
         saved = true
     }
 
-    val back: () -> Unit = { if (step > 0 && !saved) step-- else onClose() }
+    val back: () -> Unit = { if (stepIdx > 0 && !saved) stepIdx-- else onClose() }
     BackHandler(onBack = back)
 
     if (saved) {
@@ -124,20 +221,19 @@ fun CheckInScreen(date: String, prefs: Prefs, onClose: () -> Unit, onSafe: () ->
             title = if (localDate == Store.diaryDate()) "Diario de hoy" else fmtShort(localDate),
             onBack = back
         )
-        // Progreso
         Row(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            repeat(STEPS) { i ->
+            repeat(steps.size) { i ->
                 Box(
                     Modifier
                         .weight(1f)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(if (i <= step) C.Lavender else Color.White.copy(alpha = 0.12f))
+                        .background(if (i <= stepIdx) C.Lavender else Color.White.copy(alpha = 0.12f))
                 )
             }
         }
@@ -160,7 +256,7 @@ fun CheckInScreen(date: String, prefs: Prefs, onClose: () -> Unit, onSafe: () ->
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 when (s) {
-                    0 -> {
+                    S_MOOD -> {
                         Title("¿Cómo te has sentido hoy en general?")
                         Label("Sin pensarlo demasiado. La primera respuesta suele ser la buena.")
                         Spacer(Modifier.height(8.dp))
@@ -169,14 +265,27 @@ fun CheckInScreen(date: String, prefs: Prefs, onClose: () -> Unit, onSafe: () ->
                         }
                     }
 
-                    1 -> {
+                    S_EMO -> {
                         Title("¿Qué emociones han aparecido?")
                         Label("Elige todas las que reconozcas. Pueden convivir emociones opuestas.")
                         PillGroup(Options.emotions, emotions, C.Rose) { emotions = toggle(emotions, it) }
                     }
 
-                    2 -> {
+                    S_ANX -> {
                         Title("¿Has tenido ansiedad?")
+                        if (todaysLogs.isNotEmpty()) {
+                            GlassCard(Modifier.fillMaxWidth(), tint = C.Peach, padding = 14.dp) {
+                                SectionLabel("Lo que apuntaste hoy")
+                                todaysLogs.forEach { q ->
+                                    Spacer(Modifier.height(6.dp))
+                                    val extra = (q.doing + listOfNotNull(q.place.ifBlank { null })).joinToString(", ")
+                                    Text(
+                                        "⚡ ${q.time} · ${q.intensity}/10" + (if (extra.isNotBlank()) " · $extra" else ""),
+                                        color = C.Text, fontSize = 14.sp
+                                    )
+                                }
+                            }
+                        }
                         GlassCard(tint = anxietyColor(anxiety.roundToInt())) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
@@ -215,10 +324,66 @@ fun CheckInScreen(date: String, prefs: Prefs, onClose: () -> Unit, onSafe: () ->
                         PillGroup(Options.body, body, C.Sky) { body = toggle(body, it) }
                     }
 
-                    3 -> {
+                    S_DAY -> {
                         Title("¿Qué ha pasado en tu día?")
-                        Label("Lo importante y lo pequeño. Lo que te ha movido por dentro.")
-                        CalmaField(dayText, { dayText = it }, "Hoy…", minLines = 5)
+                        if (Store.routine.isNotEmpty()) {
+                            SectionLabel("Hoy he tenido")
+                            val labels = (Store.routine.map { it.label } + events).distinct()
+                            PillGroup(labels, events, C.Teal) { events = toggle(events, it) }
+                        }
+                        Label("Cuéntalo como te salga: con quién has estado, dónde, qué has hecho, qué te ha movido por dentro.")
+                        CalmaField(
+                            dayText, { dayText = it },
+                            "Hoy he trabajado en casa, luego he ido a tomar algo con mis amigos y he hablado con…",
+                            minLines = 5
+                        )
+
+                        if (allCandidates.isNotEmpty() || detected.activities.isNotEmpty()) {
+                            GlassCard(Modifier.fillMaxWidth(), tint = C.Lavender, padding = 14.dp) {
+                                SectionLabel("✨ He entendido")
+                                Spacer(Modifier.height(4.dp))
+                                Label(
+                                    "Toca para corregir: 👤 persona → 📍 lugar → quitar. Aprendo de tus correcciones.",
+                                    color = C.TextDim.copy(alpha = 0.8f)
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    allCandidates.forEach { (w, def) ->
+                                        val k = kindOf(w, def)
+                                        EntityChip(w, k) {
+                                            val nextK = when (k) {
+                                                K_PERSON -> K_PLACE
+                                                K_PLACE -> K_IGNORE
+                                                else -> K_PERSON
+                                            }
+                                            overrides = overrides + (w to nextK)
+                                        }
+                                    }
+                                    detected.activities.forEach { a -> EntityChip(a, "activity") {} }
+                                }
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CalmaField(addText, { addText = it }, "Añadir persona o lugar", Modifier.weight(1f), singleLine = true)
+                            Spacer(Modifier.width(8.dp))
+                            SmallRound("👤", addText.isNotBlank()) {
+                                val w = addText.trim().replaceFirstChar { it.uppercase() }
+                                manualPeople = manualPeople + w
+                                overrides = overrides - w
+                                addText = ""
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            SmallRound("📍", addText.isNotBlank()) {
+                                val w = addText.trim().replaceFirstChar { it.uppercase() }
+                                manualPlaces = manualPlaces + w
+                                overrides = overrides - w
+                                addText = ""
+                            }
+                        }
+
                         SectionLabel("¿Qué has hecho hoy?")
                         PillGroup(Options.activities, activities, C.Lavender) { activities = toggle(activities, it) }
                         SectionLabel("¿Qué has notado en ti?")
@@ -226,7 +391,41 @@ fun CheckInScreen(date: String, prefs: Prefs, onClose: () -> Unit, onSafe: () ->
                         CalmaField(noticed, { noticed = it }, "He notado que…", minLines = 3)
                     }
 
-                    4 -> {
+                    S_ASK -> {
+                        Title("Un par de preguntas")
+                        Label("A partir de lo que me has contado. Contesta solo lo que te apetezca o sáltalo.")
+                        questions.forEach { q ->
+                            GlassCard(
+                                Modifier.fillMaxWidth(),
+                                tint = if (q.tag == "therapy" || q.tag == "task") C.Gold else C.Lavender
+                            ) {
+                                Text(q.text, color = C.Text, fontSize = 17.sp, lineHeight = 24.sp, fontFamily = Serif)
+                                if (q.withRating) {
+                                    Spacer(Modifier.height(12.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(1 to "😣 Mal", 2 to "😐 Normal", 3 to "😊 Bien").forEach { (v, l) ->
+                                            val col = when (v) {
+                                                1 -> C.Peach
+                                                2 -> C.Gold
+                                                else -> C.Teal
+                                            }
+                                            Pill(l, ratings[q.tag] == v, col) {
+                                                ratings = ratings + (q.tag to if (ratings[q.tag] == v) 0 else v)
+                                            }
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                CalmaField(
+                                    answers[q.tag] ?: "", { answers = answers + (q.tag to it) },
+                                    q.hint.ifBlank { "Si quieres, añade algo…" },
+                                    minLines = if (q.tag == "task") 2 else 1
+                                )
+                            }
+                        }
+                    }
+
+                    S_BODY -> {
                         Title("Cuerpo y descanso")
                         GlassCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -282,7 +481,7 @@ fun CheckInScreen(date: String, prefs: Prefs, onClose: () -> Unit, onSafe: () ->
                         }
                     }
 
-                    5 -> {
+                    else -> {
                         Title("Lo bueno del día")
                         Label("Aunque el día haya sido difícil, busca tres cosas, por pequeñas que sean.")
                         CalmaField(g1, { g1 = it }, "1. ", singleLine = true)
@@ -305,16 +504,69 @@ fun CheckInScreen(date: String, prefs: Prefs, onClose: () -> Unit, onSafe: () ->
                 .padding(horizontal = 22.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (step > 0) GhostButton("Atrás") { step-- }
+            if (step == S_ASK) {
+                GhostButton("Saltar") {
+                    answers = answers.filterKeys { k -> questions.none { it.tag == k } }
+                    ratings = ratings.filterKeys { k -> questions.none { it.tag == k } }
+                    next()
+                }
+            } else if (stepIdx > 0) {
+                GhostButton("Atrás") { stepIdx-- }
+            }
+            val last = step == S_GOOD
             GradientButton(
-                text = if (step == STEPS - 1) "Guardar ✨" else "Siguiente",
+                text = if (last) "Guardar ✨" else "Siguiente",
                 modifier = Modifier.weight(1f),
-                enabled = step != 0 || mood > 0,
+                enabled = step != S_MOOD || mood > 0,
             ) {
-                if (step == STEPS - 1) save() else step++
+                if (last) save() else next()
             }
         }
     }
+}
+
+@Composable
+private fun EntityChip(text: String, kind: String, onClick: () -> Unit) {
+    val emoji = when (kind) {
+        K_PERSON -> "👤"
+        K_PLACE -> "📍"
+        "activity" -> "✨"
+        else -> "✕"
+    }
+    val color = when (kind) {
+        K_PERSON -> C.Rose
+        K_PLACE -> C.Sky
+        "activity" -> C.Lavender
+        else -> Color.White
+    }
+    val ignored = kind == K_IGNORE
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (ignored) Color.White.copy(alpha = 0.04f) else color.copy(alpha = 0.22f))
+            .border(1.dp, if (ignored) Color.White.copy(alpha = 0.1f) else color.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Text(
+            "$emoji $text",
+            color = if (ignored) C.TextDim.copy(alpha = 0.5f) else C.Text,
+            fontSize = 14.sp,
+            textDecoration = if (ignored) TextDecoration.LineThrough else null
+        )
+    }
+}
+
+@Composable
+fun SmallRound(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(if (enabled) C.Lavender.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.07f))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Text(text, fontSize = 18.sp) }
 }
 
 @Composable
@@ -343,7 +595,7 @@ private fun MoodRow(m: Mood, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun SavedView(safeDone: Boolean, streak: Int, onClose: () -> Unit, onSafe: () -> Unit) {
-    val s = remember { androidx.compose.animation.core.Animatable(0.4f) }
+    val s = remember { Animatable(0.4f) }
     LaunchedEffect(Unit) { s.animateTo(1f, spring(dampingRatio = 0.45f)) }
     Column(
         Modifier

@@ -273,7 +273,34 @@ private fun DetailBody(e: Entry, onDelete: () -> Unit) {
                 }
             }
             if (e.body.isNotEmpty()) DetailBlock("En mi cuerpo", chips = e.body, accent = C.Sky)
+            if (e.events.isNotEmpty()) DetailBlock("Hoy he tenido", chips = e.events, accent = C.Teal)
             if (e.dayText.isNotBlank()) DetailBlock("Mi día", text = e.dayText)
+            if (e.people.isNotEmpty()) DetailBlock("Personas", chips = e.people.map { "👤 $it" }, accent = C.Rose)
+            if (e.places.isNotEmpty()) DetailBlock("Lugares", chips = e.places.map { "📍 $it" }, accent = C.Sky)
+            if (e.qas.isNotEmpty()) {
+                GlassCard(Modifier.fillMaxWidth(), tint = C.Lavender) {
+                    SectionLabel("Preguntas")
+                    e.qas.forEach { qa ->
+                        Spacer(Modifier.height(10.dp))
+                        Text(qa.q, color = C.TextDim, fontSize = 14.sp, lineHeight = 19.sp)
+                        val r = when (qa.rating) { 1 -> "😣 "; 2 -> "😐 "; 3 -> "😊 "; else -> "" }
+                        if (r.isNotEmpty() || qa.a.isNotBlank()) Text(r + qa.a, color = C.Text, fontSize = 15.sp, lineHeight = 21.sp)
+                    }
+                }
+            }
+            if (e.therapyWork.isNotBlank()) DetailBlock("🧠 Trabajado en terapia", text = e.therapyWork, tint = C.Gold)
+            val logs = Store.quickLogsFor(e.date)
+            if (logs.isNotEmpty()) {
+                GlassCard(Modifier.fillMaxWidth(), tint = C.Peach) {
+                    SectionLabel("Apuntado en el momento")
+                    logs.forEach { q ->
+                        Spacer(Modifier.height(8.dp))
+                        val extra = (q.doing + listOfNotNull(q.place.ifBlank { null }) + q.emotions).joinToString(", ")
+                        Text("⚡ ${q.time} · ${q.intensity}/10" + (if (extra.isNotBlank()) " · $extra" else ""), color = C.Text, fontSize = 14.sp)
+                        if (q.note.isNotBlank()) Text(q.note, color = C.TextDim, fontSize = 13.sp)
+                    }
+                }
+            }
             if (e.activities.isNotEmpty()) DetailBlock("Lo que hice", chips = e.activities, accent = C.Lavender)
             if (e.noticed.isNotBlank()) DetailBlock("Lo que he notado", text = e.noticed)
             if (e.gratitude.isNotEmpty()) DetailBlock("Lo bueno del día", text = e.gratitude.joinToString("\n") { "✨ $it" })

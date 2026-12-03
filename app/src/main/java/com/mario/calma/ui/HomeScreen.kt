@@ -2,6 +2,10 @@ package com.mario.calma.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -26,16 +30,12 @@ import com.mario.calma.data.Store
 import java.time.LocalTime
 
 @Composable
-fun HomeScreen(
-    prefs: Prefs,
-    onCheckIn: (String) -> Unit,
-    onSafe: () -> Unit,
-    onSos: () -> Unit,
-    onOpen: (String) -> Unit,
-) {
+fun HomeScreen(prefs: Prefs, open: (Overlay) -> Unit) {
+    val ctx = LocalContext.current
     val today = Store.diaryDate()
-    val todayEntry = Store.entryFor(today.toString())
-    val safeToday = Store.safeDoneOn(today.toString())
+    val todayStr = today.toString()
+    val todayEntry = Store.entryFor(todayStr)
+    val safeToday = Store.safeDoneOn(todayStr)
     val name = prefs.name.trim()
     val hour = LocalTime.now().hour
     val greeting = when (hour) {
@@ -44,6 +44,21 @@ fun HomeScreen(
         else -> "Buenas noches"
     }
     val streak = Store.streak()
+    val routineToday = Store.routineFor(today)
+    val pendingTasks = Store.tasks.filter { !it.done }
+    val doneTasks = Store.tasks.filter { it.done }.take(3)
+    val qlToday = Store.quickLogsFor(todayStr)
+    var newTask by remember { mutableStateOf("") }
+
+    fun pickOtherDay() {
+        val d = android.app.DatePickerDialog(
+            ctx,
+            { _, y, m, dd -> open(Overlay.CheckIn(java.time.LocalDate.of(y, m + 1, dd).toString())) },
+            today.year, today.monthValue - 1, today.dayOfMonth
+        )
+        d.datePicker.maxDate = System.currentTimeMillis()
+        d.show()
+    }
 
     Column(
         Modifier
@@ -60,7 +75,7 @@ fun HomeScreen(
         }
 
         // Tarjeta principal: diario de hoy
-        GlassCard(tint = C.Lavender, onClick = { onCheckIn(today.toString()) }) {
+        GlassCard(tint = C.Lavender, onClick = { open(Overlay.CheckIn(todayStr)) }) {
             if (todayEntry == null) {
                 Text("🌙", fontSize = 34.sp)
                 Spacer(Modifier.height(8.dp))
@@ -68,7 +83,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(6.dp))
                 Label("Ánimo, ansiedad, lo que ha pasado y lo que has notado. Unos minutos para ti.")
                 Spacer(Modifier.height(16.dp))
-                GradientButton("Escribir mi diario", Modifier.fillMaxWidth()) { onCheckIn(today.toString()) }
+                GradientButton("Escribir mi diario", Modifier.fillMaxWidth()) { open(Overlay.CheckIn(todayStr)) }
             } else {
                 val m = moodOf(todayEntry.mood)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -87,32 +102,106 @@ fun HomeScreen(
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GhostButton("Ver", Modifier.weight(1f)) { onOpen(today.toString()) }
-                    GhostButton("Editar", Modifier.weight(1f)) { onCheckIn(today.toString()) }
+                    GhostButton("Ver", Modifier.weight(1f)) { open(Overlay.Detail(todayStr)) }
+                    GhostButton("Editar", Modifier.weight(1f)) { open(Overlay.CheckIn(todayStr)) }
                 }
             }
         }
 
-        // Espacio seguro + SOS
+        // Accesos
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            GlassCard(Modifier.weight(1f), tint = C.Teal, onClick = onSafe) {
-                Text("🕊️", fontSize = 28.sp)
-                Spacer(Modifier.height(10.dp))
-                Text("Espacio seguro", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Spacer(Modifier.height(2.dp))
-                Label(if (safeToday) "Hecho hoy 💚" else "${prefs.safeMinutes} min con tu seña")
+            QuickCard("🕊️", "Espacio seguro", if (safeToday) "Hecho hoy 💚" else "${prefs.safeMinutes} min con tu seña", C.Teal, Modifier.weight(1f)) { open(Overlay.Safe()) }
+            QuickCard("🌬️", "Ansiedad ahora", "Respira y ancla", C.Rose, Modifier.weight(1f)) { open(Overlay.Sos) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            QuickCard(
+                "⚡", "Apuntar ahora",
+                if (qlToday.isEmpty()) "Ansiedad en el momento" else "${qlToday.size} hoy · última ${qlToday.last().time}",
+                C.Peach, Modifier.weight(1f)
+            ) { open(Overlay.Quick) }
+            QuickCard("📅", "Otro día", "Escribe o completa un día pasado", C.Sky, Modifier.weight(1f)) { pickOtherDay() }
+        }
+
+        // Hoy en tu semana
+        GlassCard(onClick = { open(Overlay.Routine) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("Hoy en tu semana")
+                Spacer(Modifier.weight(1f))
+                Text("Editar", color = C.Lavender, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
-            GlassCard(Modifier.weight(1f), tint = C.Rose, onClick = onSos) {
-                Text("🌬️", fontSize = 28.sp)
-                Spacer(Modifier.height(10.dp))
-                Text("Ansiedad ahora", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Spacer(Modifier.height(2.dp))
-                Label("Respira y ancla")
+            Spacer(Modifier.height(10.dp))
+            if (Store.routine.isEmpty()) {
+                Label("Añade lo que haces cada semana (psicóloga, crossfit, trabajo…) y lo tendré en cuenta en tu diario y en tus patrones.")
+            } else if (routineToday.isEmpty()) {
+                Label("Hoy no tienes nada en tu horario. Día libre 🌿")
+            } else {
+                routineToday.forEach { r ->
+                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(r.emoji, fontSize = 18.sp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(r.name, color = C.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        if (r.time.isNotBlank()) Text(r.time, color = C.Teal, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
+        // Tareas de terapia
+        GlassCard(tint = C.Gold) {
+            SectionLabel("Tareas de terapia")
+            Spacer(Modifier.height(8.dp))
+            if (pendingTasks.isEmpty() && doneTasks.isEmpty()) {
+                Label("Lo que te proponga tu psicóloga para la semana. También se añaden al contarlo en el diario.")
+            }
+            (pendingTasks + doneTasks).forEach { t ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { Store.toggleTask(t.id) }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(if (t.done) C.Gold else Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, C.Gold.copy(alpha = 0.6f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) { if (t.done) Text("✓", color = C.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        t.text, color = if (t.done) C.TextDim.copy(alpha = 0.6f) else C.Text, fontSize = 15.sp,
+                        textDecoration = if (t.done) TextDecoration.LineThrough else null,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (t.done) {
+                        Text("✕", color = C.TextDim.copy(alpha = 0.5f), fontSize = 14.sp,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { Store.deleteTask(t.id) }
+                                .padding(6.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CalmaField(newTask, { newTask = it }, "Nueva tarea…", Modifier.weight(1f), singleLine = true)
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (newTask.isNotBlank()) C.Gold else Color.White.copy(alpha = 0.08f))
+                        .clickable(enabled = newTask.isNotBlank()) { Store.addTask(newTask); newTask = "" },
+                    contentAlignment = Alignment.Center
+                ) { Text("+", color = C.Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
             }
         }
 
         // Semana
-        GlassCard {
+        GlassCard(onClick = { open(Overlay.Weekly) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionLabel("Tu semana")
                 Spacer(Modifier.weight(1f))
@@ -146,6 +235,8 @@ fun HomeScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(12.dp))
+            Text("Ver resumen semanal →", color = C.Lavender, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
 
         // Frase del día
@@ -166,9 +257,24 @@ fun HomeScreen(
             ReminderLine("🕊️", "Espacio seguro", prefs.safeOn, hhmm(prefs.safeHour, prefs.safeMin))
             Spacer(Modifier.height(6.dp))
             ReminderLine("📝", "Diario", prefs.diaryOn, hhmm(prefs.diaryHour, prefs.diaryMin))
+            Store.customReminders.filter { it.on }.sortedBy { it.hour * 60 + it.min }.forEach { r ->
+                Spacer(Modifier.height(6.dp))
+                ReminderLine(if (r.kind == "mood") "🌤️" else "🤲", if (r.kind == "mood") "¿Cómo estás ahora?" else "Momento para tu seña", true, hhmm(r.hour, r.min))
+            }
             Spacer(Modifier.height(6.dp))
-            Label("Puedes cambiar las horas en Ajustes.", color = C.TextDim.copy(alpha = 0.7f))
+            Label("Puedes cambiarlos en Ajustes.", color = C.TextDim.copy(alpha = 0.7f))
         }
+    }
+}
+
+@Composable
+private fun QuickCard(emoji: String, title: String, sub: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    GlassCard(modifier.heightIn(min = 128.dp), tint = tint, onClick = onClick) {
+        Text(emoji, fontSize = 28.sp)
+        Spacer(Modifier.height(10.dp))
+        Text(title, color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Spacer(Modifier.height(2.dp))
+        Label(sub)
     }
 }
 

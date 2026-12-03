@@ -24,72 +24,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mario.calma.data.Entry
 import com.mario.calma.data.SafeSession
+import com.mario.calma.data.QuickLog
 import com.mario.calma.data.Store
+import com.mario.calma.data.groupStats
+import com.mario.calma.data.hourBand
+import com.mario.calma.data.inRange
+import com.mario.calma.data.insights
+import com.mario.calma.data.topCounts
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
 private fun Double.f1(): String = "%.1f".format(ES, this)
 
-fun topCounts(lists: List<List<String>>, n: Int = 6): List<Pair<String, Int>> =
-    lists.flatten().groupingBy { it }.eachCount().entries
-        .sortedByDescending { it.value }.take(n).map { it.key to it.value }
-
-fun insights(es: List<Entry>, ss: List<SafeSession>): List<String> {
-    val out = mutableListOf<String>()
-    // Sueño vs ansiedad
-    val low = es.filter { it.sleep < 7f }
-    val high = es.filter { it.sleep >= 7f }
-    if (low.size >= 2 && high.size >= 2) {
-        val a = low.map { it.anxiety }.average()
-        val b = high.map { it.anxiety }.average()
-        if (a - b >= 1.0) out += "😴 Los días que duermes menos de 7 h tu ansiedad media es ${a.f1()}, frente a ${b.f1()} cuando descansas más."
-        else if (b - a >= 1.0) out += "😴 Curioso: tu ansiedad es algo mayor los días que duermes más (${b.f1()} vs ${a.f1()})."
-    }
-    // Actividad que más sube el ánimo
-    val avgMood = es.map { it.mood }.average()
-    val acts = es.flatMap { it.activities }.distinct()
-    val best = acts.mapNotNull { act ->
-        val with = es.filter { act in it.activities }
-        if (with.size >= 2) act to with.map { it.mood }.average() else null
-    }.maxByOrNull { it.second }
-    if (best != null && best.second - avgMood >= 0.4) {
-        out += "🌱 Los días con «${best.first}» tu ánimo medio sube a ${best.second.f1()} (tu media es ${avgMood.f1()})."
-    }
-    val worst = acts.mapNotNull { act ->
-        val with = es.filter { act in it.activities }
-        if (with.size >= 2) act to with.map { it.anxiety }.average() else null
-    }.maxByOrNull { it.second }
-    val avgAnx = es.map { it.anxiety }.average()
-    if (worst != null && worst.second - avgAnx >= 1.0) {
-        out += "⚠️ Los días con «${worst.first}» tu ansiedad tiende a ser más alta (${worst.second.f1()} vs ${avgAnx.f1()})."
-    }
-    // Espacio seguro
-    val withSafe = es.filter { it.safeSpace || Store.safeDoneOn(it.date) }
-    val withoutSafe = es.filter { !(it.safeSpace || Store.safeDoneOn(it.date)) }
-    if (withSafe.size >= 2 && withoutSafe.size >= 2) {
-        val a = withSafe.map { it.mood }.average()
-        val b = withoutSafe.map { it.mood }.average()
-        if (a > b + 0.2) out += "🕊️ Los días que vas a tu espacio seguro tu ánimo medio es ${a.f1()} frente a ${b.f1()}."
-    }
-    val valid = ss.filter { it.before >= 0 && it.after >= 0 }
-    if (valid.size >= 2) {
-        val d = valid.map { it.before - it.after }.average()
-        if (d > 0.3) out += "💚 De media, tu tensión baja ${d.f1()} puntos después de cada sesión de espacio seguro."
-    }
-    // Momento del día
-    val whenTop = topCounts(es.map { it.anxietyWhen }, 1).firstOrNull()
-    if (whenTop != null && whenTop.second >= 2) out += "🕐 Tu ansiedad aparece sobre todo «${whenTop.first.lowercase()}»."
-    return out
-}
-
 @Composable
-fun StatsScreen() {
+fun StatsScreen(onWeekly: () -> Unit) {
     var range by remember { mutableIntStateOf(30) }
     val today = Store.diaryDate()
     val from = today.minusDays(range - 1L)
     val es = Store.entries.filter { !it.localDate.isBefore(from) }.sortedBy { it.date }
-    val ss = Store.sessions.filter { runCatching { !LocalDate.parse(it.date).isBefore(from) }.getOrDefault(false) }
+    val ss = Store.sessions.filter { inRange(it.date, from, today) }
+    val qls = Store.quickLogs.filter { inRange(it.date, from, today) }
 
     Column(
         Modifier
@@ -100,6 +55,14 @@ fun StatsScreen() {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Title("Tus patrones", size = 34)
+        GlassCard(tint = C.Lavender, onClick = onWeekly, padding = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🗓️", fontSize = 22.sp)
+                Spacer(Modifier.width(12.dp))
+                Text("Resumen de esta semana", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("→", color = C.Lavender, fontSize = 18.sp)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(7 to "7 días", 30 to "30 días", 90 to "3 meses").forEach { (d, l) ->
                 Pill(l, range == d) { range = d }
@@ -114,13 +77,13 @@ fun StatsScreen() {
                 Label("Cuantas más noches escribas, más cosas podrás descubrir sobre ti.")
             }
         } else {
-            StatsBody(es, ss, from, range)
+            StatsBody(es, ss, qls, from, range)
         }
     }
 }
 
 @Composable
-private fun StatsBody(es: List<Entry>, ss: List<SafeSession>, from: LocalDate, range: Int) {
+private fun StatsBody(es: List<Entry>, ss: List<SafeSession>, qls: List<QuickLog>, from: LocalDate, range: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         val avgMood = es.map { it.mood }.average()
         val avgAnx = es.map { it.anxiety }.average()
@@ -150,7 +113,7 @@ private fun StatsBody(es: List<Entry>, ss: List<SafeSession>, from: LocalDate, r
             }
         }
 
-        val ins = insights(es, ss)
+        val ins = insights(es, ss, qls)
         if (ins.isNotEmpty()) {
             GlassCard(tint = C.Gold) {
                 SectionLabel("Lo que dicen tus datos")
@@ -161,6 +124,12 @@ private fun StatsBody(es: List<Entry>, ss: List<SafeSession>, from: LocalDate, r
             }
         }
 
+        PeopleCard("Personas en tus días", groupStats(es, { it.people }, "person:").take(8), "👤")
+        PeopleCard("Tu semana: cómo estás esos días", groupStats(es, { it.events }).take(6), "")
+        PeopleCard("Lugares", groupStats(es, { it.places }).take(6), "📍")
+        if (qls.isNotEmpty()) {
+            FreqCard("Ansiedad apuntada al momento (${qls.size})", qls.groupingBy { hourBand(it.hour) }.eachCount().entries.sortedByDescending { it.value }.map { it.key.replaceFirstChar { c -> c.uppercase() } to it.value }, C.Peach)
+        }
         FreqCard("Emociones más frecuentes", topCounts(es.map { it.emotions }), C.Rose)
         FreqCard("Lo que más te genera ansiedad", topCounts(es.map { it.triggers }), C.Peach)
         FreqCard("Lo que notas en el cuerpo", topCounts(es.map { it.body }, 5), C.Sky)
@@ -245,6 +214,37 @@ private fun TrendChart(es: List<Entry>, from: LocalDate, days: Int) {
         pts.forEach {
             drawCircle(C.Teal, 4.5.dp.toPx(), it)
             drawCircle(C.Ink, 2.dp.toPx(), it)
+        }
+    }
+}
+
+@Composable
+private fun PeopleCard(title: String, items: List<com.mario.calma.data.GroupStat>, prefix: String) {
+    if (items.isEmpty()) return
+    GlassCard {
+        SectionLabel(title)
+        Spacer(Modifier.height(4.dp))
+        Label("Ánimo y ansiedad medios los días en que aparece", color = C.TextDim.copy(alpha = 0.7f))
+        items.forEach { g ->
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    (if (prefix.isNotEmpty()) "$prefix " else "") + g.name,
+                    color = C.Text, fontSize = 15.sp, modifier = Modifier.weight(1f)
+                )
+                Text(moodOf(g.mood.roundToInt()).emoji, fontSize = 16.sp)
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(anxietyColor(g.anxiety.roundToInt()).copy(alpha = 0.2f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text("😰 " + "%.1f".format(ES, g.anxiety), color = anxietyColor(g.anxiety.roundToInt()), fontSize = 12.sp)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("${g.days}d", color = C.TextDim, fontSize = 13.sp)
+            }
         }
     }
 }
