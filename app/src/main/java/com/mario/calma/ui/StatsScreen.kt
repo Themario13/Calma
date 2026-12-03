@@ -240,7 +240,7 @@ private fun PeopleCard(title: String, items: List<com.mario.calma.data.GroupStat
                         .background(anxietyColor(g.anxiety.roundToInt()).copy(alpha = 0.2f))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
-                    Text("😰 " + "%.1f".format(ES, g.anxiety), color = anxietyColor(g.anxiety.roundToInt()), fontSize = 12.sp)
+                    Text("ans. " + "%.1f".format(ES, g.anxiety), color = anxietyColor(g.anxiety.roundToInt()), fontSize = 12.sp)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text("${g.days}d", color = C.TextDim, fontSize = 13.sp)

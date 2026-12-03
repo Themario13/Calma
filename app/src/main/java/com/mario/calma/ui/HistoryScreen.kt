@@ -180,7 +180,7 @@ fun EntryCard(e: Entry, onClick: () -> Unit) {
                     .background(anxietyColor(e.anxiety).copy(alpha = 0.2f))
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                Text("😰 ${e.anxiety}", color = anxietyColor(e.anxiety), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Ansiedad ${e.anxiety}/10", color = anxietyColor(e.anxiety), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         if (e.dayText.isNotBlank()) {
