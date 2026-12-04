@@ -28,6 +28,7 @@ object Reminders {
     const val KIND_DIARY = "diary"
     const val KIND_SAFE = "safe"
     const val KIND_WEEKLY = "weekly"
+    const val KIND_MORNING = "morning"
     const val KIND_SIGN = "sign"
     const val KIND_MOOD = "mood"
     const val OPEN_QUICK = "quick"
@@ -75,6 +76,7 @@ object Reminders {
         schedule(ctx, pending(ctx, KIND_DIARY, 101), p.diaryOn, nextDaily(now, p.diaryHour, p.diaryMin))
         schedule(ctx, pending(ctx, KIND_SAFE, 102), p.safeOn, nextDaily(now, p.safeHour, p.safeMin))
         schedule(ctx, pending(ctx, KIND_WEEKLY, 103), p.weeklyOn, nextSunday(now, 20, 30))
+        schedule(ctx, pending(ctx, KIND_MORNING, 104), p.morningOn, nextDaily(now, p.morningHour, p.morningMin))
         val byId = Store.customReminders.associateBy { it.id }
         for (i in 0 until MAX_CUSTOM) {
             val r = byId[i]
@@ -144,6 +146,10 @@ object Reminders {
             "¿Cómo estás ahora? 🌤️" to "Apunta en 10 segundos cómo te sientes en este momento.",
             "Chequeo rápido 💭" to "¿Hay algo de ansiedad ahora mismo? Regístralo en un toque.",
         ),
+        KIND_MORNING to listOf(
+            "Buenos días ☀️" to "¿Cómo has dormido? Apúntalo ahora, que luego se olvida.",
+            "¿Qué tal la noche? 🌅" to "10 segundos: horas de sueño y cómo has descansado.",
+        ),
         KIND_WEEKLY to listOf(
             "Tu resumen de la semana ✨" to "Mira cómo ha ido tu semana y qué patrones aparecen.",
         ),
@@ -163,7 +169,7 @@ object Reminders {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("open", open)
         val notifId = when (kind) {
-            KIND_DIARY -> 1; KIND_SAFE -> 2; KIND_WEEKLY -> 3; KIND_SIGN -> 4; else -> 5
+            KIND_DIARY -> 1; KIND_SAFE -> 2; KIND_WEEKLY -> 3; KIND_SIGN -> 4; KIND_MORNING -> 6; else -> 5
         }
         val contentPi = PendingIntent.getActivity(
             ctx, 200 + notifId, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -195,6 +201,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val skip = when (kind) {
             Reminders.KIND_DIARY -> Store.entryFor(today) != null
             Reminders.KIND_SAFE -> Store.safeDoneOn(today)
+            Reminders.KIND_MORNING -> Store.morningFor(today) != null
             Reminders.KIND_WEEKLY -> Store.entries.none { !it.localDate.isBefore(LocalDate.now().minusDays(7)) }
             else -> false
         }

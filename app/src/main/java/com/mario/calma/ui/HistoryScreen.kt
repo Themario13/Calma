@@ -253,6 +253,15 @@ private fun DetailBody(e: Entry, onDelete: () -> Unit) {
                 StatChip("Sueño", "${e.sleep} h".replace(".0 h", " h").replace(".", ","), C.Sky, Modifier.weight(1f))
                 StatChip("Energía", "${e.energy}/5", C.Gold, Modifier.weight(1f))
             }
+            if (e.sleepQuality > 0 || e.sleepNotes.isNotEmpty()) {
+                DetailBlock(
+                    "Descanso",
+                    text = listOfNotNull(
+                        if (e.sleepQuality > 0) sleepQualityLabel(e.sleepQuality) else null,
+                        e.sleepNotes.joinToString(", ").ifBlank { null }
+                    ).joinToString(" · ")
+                )
+            }
             if (e.emotions.isNotEmpty()) DetailBlock("Emociones", chips = e.emotions, accent = C.Rose)
             if (e.anxiety > 0) {
                 GlassCard(Modifier.fillMaxWidth(), tint = anxietyColor(e.anxiety)) {

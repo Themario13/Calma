@@ -47,6 +47,7 @@ sealed interface Overlay {
     data object Routine : Overlay
     data object SafePlace : Overlay
     data object Weekly : Overlay
+    data object Morning : Overlay
 }
 
 @Composable
@@ -73,6 +74,7 @@ fun CalmaApp(openRequest: MutableState<String?>, locked: MutableState<Boolean>) 
             Reminders.KIND_SAFE -> overlay = Overlay.Safe()
             Reminders.KIND_SIGN -> overlay = Overlay.Safe(1)
             Reminders.KIND_WEEKLY -> overlay = Overlay.Weekly
+            Reminders.KIND_MORNING -> overlay = Overlay.Morning
             Reminders.OPEN_QUICK -> overlay = Overlay.Quick
             Reminders.OPEN_SOS -> overlay = Overlay.Sos
         }
@@ -156,6 +158,7 @@ fun CalmaApp(openRequest: MutableState<String?>, locked: MutableState<Boolean>) 
                                 Overlay.Quick -> QuickLogScreen(onClose = close, onSos = { overlay = Overlay.Sos })
                                 Overlay.Routine -> RoutineScreen(onClose = close)
                                 Overlay.SafePlace -> SafePlaceScreen(prefs, onClose = close)
+                                Overlay.Morning -> MorningScreen(onClose = close)
                                 Overlay.Weekly -> WeeklyScreen(onClose = close, onOpen = { overlay = Overlay.Detail(it) })
                             }
                         }

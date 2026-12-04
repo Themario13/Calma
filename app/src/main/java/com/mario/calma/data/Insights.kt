@@ -80,6 +80,18 @@ fun insights(es: List<Entry>, ss: List<SafeSession>, qls: List<QuickLog>): List<
         if (a - b >= 1.0) out += "😴 Durmiendo menos de 7 h tu ansiedad media es ${a.f1()}, frente a ${b.f1()} cuando descansas más."
     }
 
+    // Calidad del sueño
+    val badQ = es.filter { it.sleepQuality in 1..2 }
+    val goodQ = es.filter { it.sleepQuality >= 4 }
+    if (badQ.size >= 2 && goodQ.size >= 2) {
+        val a = badQ.map { it.anxiety }.average()
+        val b = goodQ.map { it.anxiety }.average()
+        if (a - b >= 1.0) out += "🌙 Después de una mala noche tu ansiedad media es ${a.f1()}, frente a ${b.f1()} cuando descansas bien."
+        val ma = badQ.map { it.mood }.average()
+        val mb = goodQ.map { it.mood }.average()
+        if (mb - ma >= 0.6) out += "☀️ Cuando descansas bien tu ánimo sube a ${mb.f1()} (con mala noche: ${ma.f1()})."
+    }
+
     // Día de la semana
     if (es.size >= 10) {
         val byDow = es.groupBy { it.localDate.dayOfWeek }.filter { it.value.size >= 2 }

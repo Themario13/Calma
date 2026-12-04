@@ -74,6 +74,37 @@ fun HomeScreen(prefs: Prefs, open: (Overlay) -> Unit) {
             Title(if (name.isNotEmpty()) "$greeting,\n$name" else greeting, size = 34)
         }
 
+        // Por la mañana: cómo has dormido
+        val morningLog = Store.morningFor(todayStr)
+        if (morningLog == null && hour in 5..15) {
+            GlassCard(tint = C.Gold, onClick = { open(Overlay.Morning) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("☀️", fontSize = 30.sp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("¿Cómo has dormido?", color = C.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Label("Apúntalo ahora, 10 segundos")
+                    }
+                    Text("→", color = C.Gold, fontSize = 20.sp)
+                }
+            }
+        } else if (morningLog != null) {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { open(Overlay.Morning) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val h = morningLog.sleep
+                Text(
+                    "😴 Anoche: " + (if (h % 1f == 0f) "${h.toInt()} h" else "${h.toInt()},5 h") +
+                        (if (morningLog.quality > 0) " · " + sleepQualityLabel(morningLog.quality) else ""),
+                    color = C.TextDim, fontSize = 14.sp
+                )
+            }
+        }
+
         // Tarjeta principal: diario de hoy
         GlassCard(tint = C.Lavender, onClick = { open(Overlay.CheckIn(todayStr)) }) {
             if (todayEntry == null) {
@@ -254,6 +285,8 @@ fun HomeScreen(prefs: Prefs, open: (Overlay) -> Unit) {
         GlassCard {
             SectionLabel("Tus recordatorios")
             Spacer(Modifier.height(10.dp))
+            ReminderLine("☀️", "Cómo has dormido", prefs.morningOn, hhmm(prefs.morningHour, prefs.morningMin))
+            Spacer(Modifier.height(6.dp))
             ReminderLine("🕊️", "Espacio seguro", prefs.safeOn, hhmm(prefs.safeHour, prefs.safeMin))
             Spacer(Modifier.height(6.dp))
             ReminderLine("📝", "Diario", prefs.diaryOn, hhmm(prefs.diaryHour, prefs.diaryMin))

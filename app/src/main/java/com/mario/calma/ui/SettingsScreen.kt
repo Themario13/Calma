@@ -58,6 +58,9 @@ fun SettingsScreen(prefs: Prefs, permTick: Int, askNotifications: () -> Unit, op
     var safeH by remember { mutableIntStateOf(prefs.safeHour) }
     var safeM by remember { mutableIntStateOf(prefs.safeMin) }
     var weeklyOn by remember { mutableStateOf(prefs.weeklyOn) }
+    var morningOn by remember { mutableStateOf(prefs.morningOn) }
+    var morningH by remember { mutableIntStateOf(prefs.morningHour) }
+    var morningM by remember { mutableIntStateOf(prefs.morningMin) }
     var lockOn by remember { mutableStateOf(prefs.lockOn && prefs.pinHash.isNotEmpty()) }
     var bioOn by remember { mutableStateOf(prefs.bioOn) }
     var pinDialog by remember { mutableStateOf(false) }
@@ -131,6 +134,17 @@ fun SettingsScreen(prefs: Prefs, permTick: Int, askNotifications: () -> Unit, op
         GlassCard {
             SectionLabel("Recordatorios")
             Spacer(Modifier.height(12.dp))
+            ReminderRow("☀️", "Cómo has dormido (mañana)", morningOn, hhmm(morningH, morningM),
+                onToggle = {
+                    morningOn = it; prefs.morningOn = it; Reminders.scheduleAll(ctx)
+                    if (it && !notifOk) askNotifications()
+                },
+                onTime = {
+                    pickTime(morningH, morningM) { h, m ->
+                        morningH = h; morningM = m; prefs.morningHour = h; prefs.morningMin = m; Reminders.scheduleAll(ctx)
+                    }
+                })
+            Spacer(Modifier.height(14.dp))
             ReminderRow("📝", "Diario de la noche", diaryOn, hhmm(diaryH, diaryM),
                 onToggle = {
                     diaryOn = it; prefs.diaryOn = it; Reminders.scheduleAll(ctx)
@@ -537,7 +551,8 @@ private fun entryText(e: Entry): String {
     val sb = StringBuilder()
     sb.appendLine()
     sb.appendLine("${m.emoji} ${fmtLong(e.localDate)}")
-    sb.appendLine("Ánimo: ${m.label} · Ansiedad: ${e.anxiety}/10 · Sueño: ${e.sleep} h · Energía: ${e.energy}/5")
+    sb.appendLine("Ánimo: ${m.label} · Ansiedad: ${e.anxiety}/10 · Sueño: ${e.sleep} h" + (if (e.sleepQuality > 0) " (${sleepQualities[e.sleepQuality - 1].third.lowercase()})" else "") + " · Energía: ${e.energy}/5")
+    if (e.sleepNotes.isNotEmpty()) sb.appendLine("La noche: ${e.sleepNotes.joinToString(", ")}")
     if (e.emotions.isNotEmpty()) sb.appendLine("Emociones: ${e.emotions.joinToString(", ")}")
     if (e.anxiety > 0) {
         if (e.anxietyWhen.isNotEmpty()) sb.appendLine("Ansiedad – cuándo: ${e.anxietyWhen.joinToString(", ")}")

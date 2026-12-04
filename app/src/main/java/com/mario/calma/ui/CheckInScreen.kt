@@ -95,7 +95,9 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
         mutableStateOf(existing?.events?.toSet() ?: Store.routineFor(localDate).map { it.label }.toSet())
     }
     var noticed by remember { mutableStateOf(existing?.noticed ?: "") }
-    var sleep by remember { mutableFloatStateOf(existing?.sleep ?: 7f) }
+    val morning = remember(date) { Store.morningFor(date) }
+    var sleep by remember { mutableFloatStateOf(existing?.sleep ?: morning?.sleep ?: 7f) }
+    var sleepQuality by remember { mutableIntStateOf(existing?.sleepQuality?.takeIf { it > 0 } ?: morning?.quality ?: 0) }
     var energy by remember { mutableIntStateOf(existing?.energy ?: 3) }
     var safeSpace by remember { mutableStateOf(existing?.safeSpace ?: Store.safeDoneOn(date)) }
     var g1 by remember { mutableStateOf(existing?.gratitude?.getOrNull(0) ?: "") }
@@ -218,6 +220,8 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                 activities = activities.toList(),
                 noticed = noticed.trim(),
                 sleep = sleep,
+                sleepQuality = sleepQuality,
+                sleepNotes = existing?.sleepNotes?.takeIf { it.isNotEmpty() } ?: morning?.notes ?: emptyList(),
                 energy = energy,
                 safeSpace = safeSpace,
                 gratitude = listOf(g1.trim(), g2.trim(), g3.trim()).filter { it.isNotEmpty() },
@@ -467,6 +471,12 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
 
                     S_BODY -> {
                         Title("Cuerpo y descanso")
+                        if (morning != null) {
+                            Text(
+                                "☀️ Lo apuntaste esta mañana. Puedes cambiarlo si quieres.",
+                                color = C.Gold, fontSize = 13.sp, lineHeight = 18.sp
+                            )
+                        }
                         GlassCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("😴", fontSize = 22.sp)
@@ -478,6 +488,10 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                                 )
                             }
                             CalmaSlider(sleep, { sleep = (it * 2).roundToInt() / 2f }, 0f..12f, 23, C.Sky)
+                            Spacer(Modifier.height(6.dp))
+                            Label("¿Cómo descansaste?")
+                            Spacer(Modifier.height(8.dp))
+                            SleepQualityRow(sleepQuality) { sleepQuality = it }
                         }
                         GlassCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {

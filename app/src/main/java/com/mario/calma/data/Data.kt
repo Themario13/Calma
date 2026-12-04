@@ -63,6 +63,8 @@ data class Entry(
     val events: List<String> = emptyList(),
     val qas: List<QA> = emptyList(),
     val therapyWork: String = "",
+    val sleepQuality: Int = 0,
+    val sleepNotes: List<String> = emptyList(),
 ) {
     val localDate: LocalDate get() = LocalDate.parse(date)
 
@@ -92,6 +94,8 @@ data class Entry(
         put("events", JSONArray(events))
         put("qas", qas.toJsonArray { it.toJson() })
         put("therapyWork", therapyWork)
+        put("sleepQuality", sleepQuality)
+        put("sleepNotes", JSONArray(sleepNotes))
     }
 
     companion object {
@@ -121,6 +125,8 @@ data class Entry(
             events = o.strList("events"),
             qas = o.optJSONArray("qas")?.mapObjects { QA.fromJson(it) } ?: emptyList(),
             therapyWork = o.optString("therapyWork"),
+            sleepQuality = o.optInt("sleepQuality", 0),
+            sleepNotes = o.strList("sleepNotes"),
         )
     }
 }
@@ -147,6 +153,24 @@ data class SafeSession(
             minutes = o.optInt("minutes", 5),
             before = o.optInt("before", -1),
             after = o.optInt("after", -1),
+        )
+    }
+}
+
+/** Cómo has dormido, apuntado por la mañana. quality: 1 fatal … 5 genial. */
+data class MorningLog(
+    val date: String,
+    val sleep: Float,
+    val quality: Int,
+    val notes: List<String>,
+    val text: String,
+) {
+    fun toJson(): JSONObject = JSONObject().put("date", date).put("sleep", sleep.toDouble()).put("quality", quality)
+        .put("notes", JSONArray(notes)).put("text", text)
+
+    companion object {
+        fun fromJson(o: JSONObject) = MorningLog(
+            o.optString("date"), o.optDouble("sleep", 7.0).toFloat(), o.optInt("quality", 3), o.strList("notes"), o.optString("text")
         )
     }
 }
@@ -227,6 +251,7 @@ object Store {
     val entries = mutableStateListOf<Entry>()
     val sessions = mutableStateListOf<SafeSession>()
     val quickLogs = mutableStateListOf<QuickLog>()
+    val mornings = mutableStateListOf<MorningLog>()
     val routine = mutableStateListOf<RoutineItem>()
     val tasks = mutableStateListOf<TherapyTask>()
     val customReminders = mutableStateListOf<CustomReminder>()
@@ -249,6 +274,17 @@ object Store {
         if (now.hour < 4) now.toLocalDate().minusDays(1) else now.toLocalDate()
 
     fun entryFor(date: String): Entry? = entries.firstOrNull { it.date == date }
+    fun morningFor(date: String): MorningLog? = mornings.firstOrNull { it.date == date }
+
+    /** Guarda cómo has dormido y lo pasa también al diario de ese día si ya existe. */
+    fun saveMorning(m: MorningLog) {
+        mornings.removeAll { it.date == m.date }
+        mornings.add(0, m)
+        val i = entries.indexOfFirst { it.date == m.date }
+        if (i >= 0) entries[i] = entries[i].copy(sleep = m.sleep, sleepQuality = m.quality, sleepNotes = m.notes)
+        save()
+    }
+
     fun quickLogsFor(date: String): List<QuickLog> = quickLogs.filter { it.date == date }.sortedBy { it.time }
     fun routineFor(d: LocalDate): List<RoutineItem> =
         routine.filter { d.dayOfWeek.value in it.days }.sortedBy { it.time.ifEmpty { "99" } }
@@ -369,6 +405,7 @@ object Store {
         quickLogs.clear(); quickLogs.addAll(
             (o.optJSONArray("quickLogs") ?: JSONArray()).mapObjects { QuickLog.fromJson(it) }.sortedByDescending { it.timestamp }
         )
+        mornings.clear(); mornings.addAll((o.optJSONArray("mornings") ?: JSONArray()).mapObjects { MorningLog.fromJson(it) })
         routine.clear(); routine.addAll((o.optJSONArray("routine") ?: JSONArray()).mapObjects { RoutineItem.fromJson(it) })
         tasks.clear(); tasks.addAll((o.optJSONArray("tasks") ?: JSONArray()).mapObjects { TherapyTask.fromJson(it) })
         customReminders.clear(); customReminders.addAll(
@@ -382,6 +419,7 @@ object Store {
     private fun extrasJson(): JSONObject = JSONObject().apply {
         put("quickLogs", quickLogs.toJsonArray { it.toJson() })
         put("routine", routine.toJsonArray { it.toJson() })
+        put("mornings", mornings.toList().toJsonArray { it.toJson() })
         put("tasks", tasks.toJsonArray { it.toJson() })
         put("customReminders", customReminders.toJsonArray { it.toJson() })
         put("knownPeople", JSONArray(knownPeople.toList()))
@@ -451,6 +489,10 @@ class Prefs(ctx: Context) {
     var safeMinutes: Int get() = int("safeMinutes", 5); set(v) = setI("safeMinutes", v)
 
     var weeklyOn: Boolean get() = bool("weeklyOn", true); set(v) = setB("weeklyOn", v)
+
+    var morningOn: Boolean get() = bool("morningOn", true); set(v) = setB("morningOn", v)
+    var morningHour: Int get() = int("morningHour", 9); set(v) = setI("morningHour", v)
+    var morningMin: Int get() = int("morningMin", 30); set(v) = setI("morningMin", v)
 
     // Lugar seguro
     var placeWhere: String get() = str("placeWhere"); set(v) = setS("placeWhere", v)
