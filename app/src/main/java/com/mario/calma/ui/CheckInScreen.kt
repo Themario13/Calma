@@ -111,6 +111,7 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
     var manualPeople by remember { mutableStateOf(existing?.people?.toSet() ?: emptySet()) }
     var manualPlaces by remember { mutableStateOf(existing?.places?.toSet() ?: emptySet()) }
     var addText by remember { mutableStateOf("") }
+    var newActivity by remember { mutableStateOf("") }
     val detected = remember(dayText, noticed) { Analyzer.analyze(dayText + ". " + noticed) }
 
     fun kindOf(word: String, default: String) = overrides[word] ?: default
@@ -308,13 +309,13 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                     S_EMO -> {
                         Title("¿Qué emociones han aparecido?")
                         Label("Elige todas las que reconozcas. Pueden convivir emociones opuestas.")
-                        if (justSuggested.any { it in Options.emotions }) SuggestedNote()
-                        PillGroup(Options.emotions, emotions, C.Rose) { emotions = toggle(emotions, it) }
+                        if (justSuggested.any { it in allEmotions || it in Store.customEmotions }) SuggestedNote()
+                        EmotionPicker(emotions) { emotions = it }
                     }
 
                     S_ANX -> {
                         Title("¿Has tenido ansiedad?")
-                        if (justSuggested.any { it !in Options.emotions } || (existing == null && detected.anxietyHint > 0)) SuggestedNote()
+                        if (justSuggested.any { it !in allEmotions && it !in Store.customEmotions } || (existing == null && detected.anxietyHint > 0)) SuggestedNote()
                         if (todaysLogs.isNotEmpty()) {
                             GlassCard(Modifier.fillMaxWidth(), tint = C.Peach, padding = 14.dp) {
                                 SectionLabel("Lo que apuntaste hoy")
@@ -385,7 +386,7 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                                 SectionLabel("✨ He entendido")
                                 Spacer(Modifier.height(4.dp))
                                 Label(
-                                    "Toca para corregir: 👤 persona → 📍 lugar → quitar. Aprendo de tus correcciones.",
+                                    "Toca para corregir: 👤 persona → 📍 lugar → quitar. 🧠 = lo he aprendido de tus días anteriores. Cuanto más escribes y corriges, más acierto.",
                                     color = C.TextDim.copy(alpha = 0.8f)
                                 )
                                 Spacer(Modifier.height(10.dp))
@@ -404,8 +405,8 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                                             overrides = overrides + (w to nextK)
                                         }
                                     }
-                                    detected.activities.forEach { a -> EntityChip(a, "activity") {} }
-                                    (detected.emotions + detected.body).forEach { a -> EntityChip(a, "feeling") {} }
+                                    detected.activities.forEach { a -> EntityChip(if (a in detected.learnedLabels) "🧠 $a" else a, "activity") {} }
+                                    (detected.emotions + detected.body).forEach { a -> EntityChip(if (a in detected.learnedLabels) "🧠 $a" else a, "feeling") {} }
                                     detected.personFeel.forEach { (p, r) -> EntityChip("$p ${if (r == 3) "😊" else "😣"}", "feel") {} }
                                 }
                             }
@@ -429,7 +430,20 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                         }
 
                         SectionLabel("¿Qué has hecho hoy?")
-                        PillGroup(Options.activities, activities, C.Lavender) { activities = toggle(activities, it) }
+                        PillGroup(
+                            (Options.activities + Store.customActivities + activities.filter { it !in Options.activities }).distinct(),
+                            activities, C.Lavender
+                        ) { activities = toggle(activities, it) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CalmaField(newActivity, { newActivity = it }, "Otra actividad (inglés, guitarra…)", Modifier.weight(1f), singleLine = true)
+                            Spacer(Modifier.width(8.dp))
+                            SmallRound("+", newActivity.isNotBlank()) {
+                                val v = newActivity.trim().replaceFirstChar { it.uppercase() }
+                                Store.addCustomActivity(v)
+                                activities = activities + v
+                                newActivity = ""
+                            }
+                        }
                         SectionLabel("¿Qué has notado en ti?")
                         Label("Pensamientos que se repiten, reacciones, patrones, algo que te ha sorprendido…")
                         CalmaField(noticed, { noticed = it }, "He notado que…", minLines = 3)

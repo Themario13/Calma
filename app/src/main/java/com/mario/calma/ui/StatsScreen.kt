@@ -130,7 +130,12 @@ private fun StatsBody(es: List<Entry>, ss: List<SafeSession>, qls: List<QuickLog
         if (qls.isNotEmpty()) {
             FreqCard("Ansiedad apuntada al momento (${qls.size})", qls.groupingBy { hourBand(it.hour) }.eachCount().entries.sortedByDescending { it.value }.map { it.key.replaceFirstChar { c -> c.uppercase() } to it.value }, C.Peach)
         }
-        FreqCard("Emociones más frecuentes", topCounts(es.map { it.emotions }), C.Rose)
+        FreqCard(
+            "Familias de emociones",
+            topCounts(es.map { e -> e.emotions.mapNotNull { familyOf(it)?.let { f -> "${f.emoji} ${f.name}" } }.distinct() }, 10),
+            C.Lavender
+        )
+        FreqCard("Emociones más frecuentes", topCounts(es.map { it.emotions }, 8), C.Rose)
         FreqCard("Lo que más te genera ansiedad", topCounts(es.map { it.triggers }), C.Peach)
         FreqCard("Lo que notas en el cuerpo", topCounts(es.map { it.body }, 5), C.Sky)
         FreqCard("Lo que haces para gestionarla", topCounts(es.map { it.coping }, 5), C.Teal)

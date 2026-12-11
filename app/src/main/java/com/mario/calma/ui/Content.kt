@@ -39,7 +39,8 @@ object Options {
     )
     val activities = listOf(
         "Trabajo", "Teletrabajo", "Estudio", "Deporte", "Paseo", "Aire libre", "Amigos", "Tomar algo",
-        "Familia", "Pareja", "Descanso", "Pantallas", "Hobby", "Lectura", "Cocinar", "Tareas de casa", "Terapia"
+        "Familia", "Pareja", "Descanso", "Pantallas", "Hobby", "Lectura", "Cocinar", "Tareas de casa", "Terapia",
+        "Ocio", "Fiesta", "Médico", "Viaje", "Compras", "Música", "Mascota"
     )
     val places = listOf(
         "Casa", "Trabajo", "Calle", "Transporte", "Bar / terraza", "Cafetería", "Gimnasio", "Tiendas", "Casa de alguien", "Consulta"
@@ -75,3 +76,24 @@ val affirmations = listOf(
 
 fun affirmationOfDay(d: LocalDate = LocalDate.now()): String =
     affirmations[(d.toEpochDay() % affirmations.size).toInt()]
+
+// ---------- Emociones por familias ----------
+data class EmotionFamily(val name: String, val emoji: String, val positive: Boolean, val subs: List<String>)
+
+val emotionFamilies = listOf(
+    EmotionFamily("Alegría", "😊", true, listOf("Felicidad", "Ilusión", "Entusiasmo", "Motivación", "Orgullo", "Diversión", "Satisfacción", "Optimismo", "Disfrute", "Euforia")),
+    EmotionFamily("Calma", "🌿", true, listOf("Tranquilidad", "Paz", "Alivio", "Relajación", "Seguridad", "Esperanza", "Aceptación", "Equilibrio", "Serenidad")),
+    EmotionFamily("Amor", "💗", true, listOf("Cariño", "Gratitud", "Conexión", "Ternura", "Admiración", "Confianza", "Compasión", "Sentirme querido/a", "Sentirme valorado/a", "Pertenencia")),
+    EmotionFamily("Sorpresa", "😮", true, listOf("Asombro", "Curiosidad", "Confusión", "Desconcierto", "Impacto")),
+    EmotionFamily("Tristeza", "😢", false, listOf("Pena", "Melancolía", "Nostalgia", "Añoranza", "Soledad", "Decepción", "Desánimo", "Vacío", "Desesperanza", "Dolor", "Abandono")),
+    EmotionFamily("Miedo", "😨", false, listOf("Nervios", "Inquietud", "Preocupación", "Inseguridad", "Angustia", "Agobio", "Pánico", "Bloqueo", "Indefensión", "Desconfianza")),
+    EmotionFamily("Enfado", "😠", false, listOf("Irritabilidad", "Frustración", "Rabia", "Impotencia", "Impaciencia", "Indignación", "Resentimiento", "Celos", "Envidia")),
+    EmotionFamily("Vergüenza y culpa", "😳", false, listOf("Vergüenza", "Culpa", "Arrepentimiento", "Ridículo", "Inferioridad", "Sentirme juzgado/a", "Autoexigencia")),
+    EmotionFamily("Cansancio", "🥱", false, listOf("Agotamiento", "Apatía", "Desmotivación", "Aburrimiento", "Saturación", "Desgana", "Embotamiento")),
+    EmotionFamily("Rechazo", "😖", false, listOf("Incomodidad", "Hartazgo", "Asco", "Aversión", "Desprecio")),
+)
+
+val allEmotions: Set<String> = emotionFamilies.flatMap { listOf(it.name) + it.subs }.toSet()
+
+fun familyOf(emotion: String): EmotionFamily? =
+    emotionFamilies.firstOrNull { it.name == emotion || emotion in it.subs }

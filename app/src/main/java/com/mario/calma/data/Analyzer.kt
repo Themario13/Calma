@@ -19,30 +19,166 @@ object Analyzer {
         val anxietyHint: Int = 0,
         /** Cómo parece que te sentiste con cada persona: 1 mal, 3 bien. */
         val personFeel: Map<String, Int> = emptyMap(),
+        /** Cosas reconocidas gracias a lo aprendido de ti. */
+        val learnedLabels: Set<String> = emptySet(),
     )
 
     private val emotionKeys = linkedMapOf(
-        "Tranquilidad" to listOf("tranquil", "relajad", "en paz", "a gusto", "agusto"),
-        "Alegría" to listOf("feliz", "contento", "contenta", "alegr", "genial", "me he reido", "nos hemos reido", "risas", "me lo he pasado bien", "pasado genial"),
-        "Gratitud" to listOf("agradecid", "gracias a"),
-        "Ilusión" to listOf("ilusion", "emocionad", "con ganas de"),
+        "Felicidad" to listOf("feliz", "felicidad"),
+        "Diversión" to listOf("divertid", "me he reido", "nos hemos reido", "risas", "me lo he pasado bien", "pasado genial", "lo he pasado bien"),
+        "Ilusión" to listOf("ilusion", "ilusionad", "con ganas de"),
+        "Entusiasmo" to listOf("entusiasm", "emocionad", "a tope"),
+        "Motivación" to listOf("motivad", "con energia", "con fuerza"),
         "Orgullo" to listOf("orgullos"),
-        "Esperanza" to listOf("esperanz", "optimista"),
-        "Amor" to listOf("querid", "carino", "abrazo", "te quiero"),
-        "Cansancio" to listOf("cansad", "agotad", "reventad", "sin energia", "hecho polvo"),
-        "Tristeza" to listOf("triste", "llorar", "llorado", "llorando", "bajon", "de bajon", "deprimid"),
-        "Nervios" to listOf("nervios", "nerviosa", "inquiet"),
-        "Miedo" to listOf("miedo", "asustad", "pánico", "panico"),
-        "Irritabilidad" to listOf("irritab", "de mala leche", "borde", "saltaba por todo"),
-        "Frustración" to listOf("frustr", "impotencia"),
+        "Satisfacción" to listOf("satisfech", "satisfaccion"),
+        "Optimismo" to listOf("optimista", "positivo", "positiva"),
+        "Disfrute" to listOf("disfrut"),
+        "Tranquilidad" to listOf("tranquil"),
+        "Paz" to listOf("en paz", "paz interior"),
+        "Alivio" to listOf("aliviad", "alivio", "quitado un peso"),
+        "Relajación" to listOf("relajad"),
+        "Seguridad" to listOf("seguro de mi", "segura de mi", "me he sentido seguro", "me he sentido segura"),
+        "Esperanza" to listOf("esperanz"),
+        "Aceptación" to listOf("lo acepto", "aceptarlo", "aceptacion"),
+        "Cariño" to listOf("carino", "abrazo", "mimos"),
+        "Gratitud" to listOf("agradecid", "gracias a"),
+        "Conexión" to listOf("conectad", "conexion", "nos hemos entendido", "me he abierto"),
+        "Admiración" to listOf("admir"),
+        "Confianza" to listOf("confianza", "confio"),
+        "Sentirme querido/a" to listOf("sentido querid", "me quieren", "me han cuidado"),
+        "Sentirme valorado/a" to listOf("valorad", "reconocid", "me han felicitado"),
+        "Curiosidad" to listOf("curios"),
+        "Confusión" to listOf("confus", "no se que me pasa", "no se lo que siento"),
+        "Desconcierto" to listOf("desconcert", "descolocad", "no me lo esperaba"),
+        "Tristeza" to listOf("triste", "llorar", "llorado", "llorando", "bajon"),
+        "Pena" to listOf("pena"),
+        "Melancolía" to listOf("melancol"),
+        "Nostalgia" to listOf("nostalgi"),
+        "Añoranza" to listOf("echo de menos", "echado de menos", "extrano"),
         "Soledad" to listOf("sentido solo", "sentido sola", "siento solo", "siento sola", "soledad", "muy solo", "muy sola"),
-        "Agobio" to listOf("agobi", "abrumad", "saturad", "desbordad"),
+        "Decepción" to listOf("decepcion", "decepcionad", "me ha fallado"),
+        "Desánimo" to listOf("desanimad", "desanimo", "de bajon"),
+        "Vacío" to listOf("vacio", "vacia por dentro"),
+        "Desesperanza" to listOf("sin esperanza", "no tiene sentido", "no va a cambiar"),
+        "Nervios" to listOf("nervios", "nerviosa"),
+        "Inquietud" to listOf("inquiet"),
+        "Preocupación" to listOf("preocup"),
+        "Inseguridad" to listOf("insegur"),
+        "Angustia" to listOf("angusti"),
+        "Agobio" to listOf("agobi", "abrumad", "desbordad"),
+        "Pánico" to listOf("panico", "ataque de ansiedad", "crisis de ansiedad"),
+        "Bloqueo" to listOf("bloquead", "bloqueo", "me he quedado en blanco"),
+        "Miedo" to listOf("miedo", "asustad"),
+        "Irritabilidad" to listOf("irritab", "de mala leche", "borde", "saltaba por todo", "mal humor"),
+        "Frustración" to listOf("frustr"),
+        "Rabia" to listOf("rabia", "furios"),
+        "Enfado" to listOf("enfad", "cabread", "mosquead"),
+        "Impotencia" to listOf("impotencia"),
+        "Impaciencia" to listOf("impacien"),
+        "Celos" to listOf("celos", "celoso", "celosa"),
+        "Envidia" to listOf("envidia"),
+        "Resentimiento" to listOf("resentid", "rencor"),
+        "Vergüenza" to listOf("verguenza", "avergonzad"),
         "Culpa" to listOf("culpa", "culpable"),
-        "Vergüenza" to listOf("verguenza", "avergonzad", "ridiculo"),
-        "Confusión" to listOf("confus", "no se que me pasa", "perdido", "perdida"),
-        "Apatía" to listOf("apatia", "sin ganas", "desganad", "me da igual todo"),
-        "Rabia" to listOf("rabia", "enfad", "cabread", "furioso", "furiosa"),
+        "Ridículo" to listOf("ridicul"),
+        "Inferioridad" to listOf("inferior", "menos que los demas", "no valgo"),
+        "Sentirme juzgado/a" to listOf("juzgad", "me han criticado"),
+        "Autoexigencia" to listOf("exigente conmigo", "autoexig", "tenia que hacerlo perfecto"),
+        "Agotamiento" to listOf("agotad", "reventad", "hecho polvo", "hecha polvo"),
+        "Cansancio" to listOf("cansad"),
+        "Apatía" to listOf("apatia", "me da igual todo"),
+        "Desmotivación" to listOf("desmotivad", "sin motivacion"),
+        "Aburrimiento" to listOf("aburr"),
+        "Saturación" to listOf("saturad"),
+        "Desgana" to listOf("sin ganas", "desgana"),
+        "Incomodidad" to listOf("incomod"),
+        "Hartazgo" to listOf("harto", "harta", "hasta las narices"),
     )
+
+    /** Busca la palabra en el texto, ignorando si va negada ("no estaba tranquilo"). */
+    private fun has(n: String, key: String): Boolean {
+        val k = norm(key)
+        var i = n.indexOf(k)
+        while (i >= 0) {
+            val before = n.substring(maxOf(0, i - 14), i)
+            if (!Regex("\\b(no|nada|ni|sin)\\s+(\\w+\\s+)?$").containsMatchIn(before)) return true
+            i = n.indexOf(k, i + 1)
+        }
+        return false
+    }
+
+    // ---------- Aprendizaje: qué palabras usas cuando marcas cada cosa ----------
+    private val filler = setOf(
+        "hemos", "habia", "estado", "tenido", "hecho", "luego", "despues", "bastante", "mucho", "mucha", "muchos",
+        "muchas", "pero", "porque", "cuando", "donde", "algo", "alguien", "tambien", "todavia", "siempre", "nunca",
+        "otra", "otro", "otros", "otras", "esta", "este", "estos", "estas", "esos", "esas", "aunque", "entonces",
+        "manana", "tarde", "noche", "hora", "horas", "rato", "poco", "poca", "bien", "mejor", "peor", "nada", "todo",
+        "toda", "todos", "todas", "cosa", "cosas", "veces", "dias", "semana", "hacer", "haber", "sido", "estaba",
+        "estoy", "tengo", "tenia", "puedo", "podido", "queria", "quiero", "sentido", "siento", "creo", "parece",
+        "bueno", "buena", "mismo", "misma", "solo", "sola", "casi", "ahora", "antes", "primero", "final", "momento",
+        "hasta", "desde", "sobre", "para", "entre", "como", "estar", "tener", "sentir", "hablado", "visto", "ido",
+        "salido", "llegado", "vuelto", "acabado", "empezado", "pasado", "seguido", "dicho", "puesto", "quedado",
+        "hecho", "dado", "venido", "gente", "nadie", "cada", "unos", "unas", "mientras", "pues", "vale", "igual",
+    )
+
+    fun tokens(text: String): Set<String> =
+        Regex("[a-z]+").findAll(norm(text)).map { it.value }
+            .filter { it.length >= 4 && it !in stopwords && it !in filler }.toSet()
+
+    data class Learned(val cat: String, val label: String, val word: String, val times: Int)
+
+    private class Model(
+        val total: Int,
+        val occ: Map<String, Int>,
+        val cooc: Map<String, Map<String, Int>>,
+        val labelCount: Map<String, Int>,
+    )
+
+    private var model: Model? = null
+    private var modelRev = -1
+
+    private fun model(): Model {
+        val cached = model
+        if (cached != null && modelRev == Store.revision) return cached
+        val occ = HashMap<String, Int>()
+        val cooc = HashMap<String, HashMap<String, Int>>()
+        val labelCount = HashMap<String, Int>()
+        val es = Store.entries.toList()
+        es.forEach { e ->
+            val labels = e.activities.map { "act|$it" } + e.emotions.map { "emo|$it" } +
+                e.places.map { "place|$it" } + e.triggers.map { "trig|$it" } + e.body.map { "body|$it" }
+            labels.forEach { l -> labelCount[l] = (labelCount[l] ?: 0) + 1 }
+            tokens(e.dayText + " " + e.noticed + " " + e.anxietyDoing).forEach { t ->
+                occ[t] = (occ[t] ?: 0) + 1
+                val m = cooc.getOrPut(t) { HashMap() }
+                labels.forEach { l -> m[l] = (m[l] ?: 0) + 1 }
+            }
+        }
+        return Model(es.size, occ, cooc, labelCount).also { model = it; modelRev = Store.revision }
+    }
+
+    /** Palabras que siempre aparecen cuando marcas algo: a partir de 2 veces, lo aprende. */
+    private fun learnedFor(words: Collection<String>?): List<Learned> {
+        val m = model()
+        if (m.total < 2) return emptyList()
+        val out = mutableListOf<Learned>()
+        (words ?: m.occ.keys).forEach { w ->
+            val n = m.occ[w] ?: return@forEach
+            if (n < 2) return@forEach
+            m.cooc[w]?.forEach { (l, c) ->
+                val share = c.toDouble() / n
+                val base = (m.labelCount[l] ?: 0).toDouble() / m.total
+                if (c >= 2 && share >= 0.75 && share - base >= 0.25) {
+                    out += Learned(l.substringBefore("|"), l.substringAfter("|"), w, c)
+                }
+            }
+        }
+        return out
+    }
+
+    /** Lo que ha aprendido hasta ahora (para enseñarlo en Ajustes). */
+    fun learnedAll(limit: Int = 15): List<Learned> =
+        learnedFor(null).sortedByDescending { it.times }.distinctBy { it.word + it.label }.take(limit)
 
     private val bodyKeys = linkedMapOf(
         "Pecho oprimido" to listOf("pecho", "opresion"),
@@ -161,6 +297,13 @@ object Analyzer {
         "Lectura" to listOf("leer", "leido", "leyendo", "libro"),
         "Cocinar" to listOf("cocin", "receta"),
         "Tareas de casa" to listOf("limpi", "lavadora", "hacer la compra", "ordenar", "plancha", "fregar"),
+        "Ocio" to listOf("cine", "concierto", "museo", "teatro", "exposicion", "bolos", "escape room", "partido"),
+        "Fiesta" to listOf("fiesta", "cumpleanos", "boda", "celebr", "de copas", "cena de empresa", "discoteca"),
+        "Médico" to listOf("medico", "dentista", "analisis", "fisio", "urgencias", "revision medica"),
+        "Viaje" to listOf("viaje", "viajar", "aeropuerto", "vuelo", "hotel", "escapada"),
+        "Compras" to listOf("de compras", "de tiendas", "comprar ropa", "centro comercial"),
+        "Música" to listOf("guitarra", "piano", "cantar", "ensayo", "tocar el", "bateria"),
+        "Mascota" to listOf("perro", "perra", "gato", "gata", "mascota", "sacar al"),
     )
 
     fun analyze(text: String): Result {
@@ -203,6 +346,16 @@ object Analyzer {
         if ("Amigos" in people) acts += "Amigos"
 
         fun match(keys: Map<String, List<String>>) = keys.filter { (_, ks) -> ks.any { n.contains(norm(it)) } }.keys.toList()
+        fun matchNeg(keys: Map<String, List<String>>) = keys.filter { (_, ks) -> ks.any { has(n, it) } }.keys.toList()
+
+        // Actividades y emociones propias que has creado tú
+        Store.customActivities.forEach { a -> if (n.contains(" " + norm(a))) acts += a }
+        val customEmo = Store.customEmotions.filter { e -> has(n, e) }
+
+        // Lo aprendido de tus días anteriores
+        val learned = learnedFor(tokens(text))
+        learned.filter { it.cat == "act" }.forEach { acts += it.label }
+        learned.filter { it.cat == "place" }.forEach { places += it.label }
         val anxious = anxietyWords.any { n.contains(it) }
         val anxietyHint = when {
             n.contains("ataque de ansiedad") || n.contains("crisis de ansiedad") || n.contains("ataque de panico") -> 8
@@ -229,12 +382,13 @@ object Analyzer {
             finalPeople,
             places.filter { norm(it) !in ignored }.take(6),
             acts.toList(),
-            emotions = match(emotionKeys),
-            body = match(bodyKeys),
-            triggers = if (anxious) match(triggerKeys) else emptyList(),
+            emotions = (matchNeg(emotionKeys) + customEmo + learned.filter { it.cat == "emo" }.map { it.label }).distinct(),
+            body = (matchNeg(bodyKeys) + learned.filter { it.cat == "body" }.map { it.label }).distinct(),
+            triggers = if (anxious) (match(triggerKeys) + learned.filter { it.cat == "trig" }.map { it.label }).distinct() else emptyList(),
             coping = match(copingKeys),
             anxietyHint = anxietyHint,
             personFeel = feel,
+            learnedLabels = learned.map { it.label }.toSet(),
         )
     }
 }

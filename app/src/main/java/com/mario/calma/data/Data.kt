@@ -258,6 +258,24 @@ object Store {
     val knownPeople = mutableStateListOf<String>()
     val knownPlaces = mutableStateListOf<String>()
     val ignoredWords = mutableStateListOf<String>()
+    val customEmotions = mutableStateListOf<String>()
+    val customActivities = mutableStateListOf<String>()
+
+    /** Sube cada vez que se guarda algo (para recalcular lo aprendido). */
+    var revision = 0
+        private set
+
+    fun addCustomEmotion(v: String) {
+        if (v.isNotBlank() && customEmotions.none { it.equals(v, true) }) {
+            customEmotions.add(v); save()
+        }
+    }
+
+    fun addCustomActivity(v: String) {
+        if (v.isNotBlank() && customActivities.none { it.equals(v, true) }) {
+            customActivities.add(v); save()
+        }
+    }
 
     private var dir: File? = null
     private var appCtx: Context? = null
@@ -414,6 +432,8 @@ object Store {
         knownPeople.clear(); knownPeople.addAll(o.strList("knownPeople"))
         knownPlaces.clear(); knownPlaces.addAll(o.strList("knownPlaces"))
         ignoredWords.clear(); ignoredWords.addAll(o.strList("ignoredWords"))
+        customEmotions.clear(); customEmotions.addAll(o.strList("customEmotions"))
+        customActivities.clear(); customActivities.addAll(o.strList("customActivities"))
     }
 
     private fun extrasJson(): JSONObject = JSONObject().apply {
@@ -425,6 +445,8 @@ object Store {
         put("knownPeople", JSONArray(knownPeople.toList()))
         put("knownPlaces", JSONArray(knownPlaces.toList()))
         put("ignoredWords", JSONArray(ignoredWords.toList()))
+        put("customEmotions", JSONArray(customEmotions.toList()))
+        put("customActivities", JSONArray(customActivities.toList()))
     }
 
     private fun writeAtomic(name: String, text: String) {
@@ -434,6 +456,7 @@ object Store {
     }
 
     private fun save() {
+        revision++
         if (dir == null) return
         writeAtomic("entries.json", entries.toList().toJsonArray { it.toJson() }.toString())
         writeAtomic("sessions.json", sessions.toList().toJsonArray { it.toJson() }.toString())

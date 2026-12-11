@@ -338,6 +338,29 @@ fun SettingsScreen(prefs: Prefs, permTick: Int, askNotifications: () -> Unit, op
             }
         }
 
+        // Palabras aprendidas
+        val learned = remember(Store.revision) { com.mario.calma.data.Analyzer.learnedAll() }
+        GlassCard(tint = C.Lavender) {
+            SectionLabel("🧠 Lo que voy aprendiendo")
+            Spacer(Modifier.height(6.dp))
+            if (learned.isEmpty()) {
+                Label("Cuando uses las mismas palabras varios días al marcar algo (por ejemplo «box» y Deporte), lo aprenderé y lo marcaré solo.")
+            } else {
+                Label("Palabras tuyas que ya reconozco:")
+                learned.forEach { l ->
+                    Spacer(Modifier.height(6.dp))
+                    val cat = when (l.cat) {
+                        "act" -> "actividad"
+                        "emo" -> "emoción"
+                        "place" -> "lugar"
+                        "trig" -> "causa de ansiedad"
+                        else -> "cuerpo"
+                    }
+                    Text("«${l.word}» → ${l.label} ($cat, ${l.times} veces)", color = C.Text, fontSize = 14.sp)
+                }
+            }
+        }
+
         // Lo aprendido
         if (Store.knownPeople.isNotEmpty() || Store.knownPlaces.isNotEmpty()) {
             GlassCard {
