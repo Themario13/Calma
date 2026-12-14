@@ -461,7 +461,10 @@ object Store {
         writeAtomic("entries.json", entries.toList().toJsonArray { it.toJson() }.toString())
         writeAtomic("sessions.json", sessions.toList().toJsonArray { it.toJson() }.toString())
         writeAtomic("extras.json", extrasJson().toString())
-        appCtx?.let { runCatching { CalmaWidget.updateAll(it) } }
+        appCtx?.let {
+            runCatching { CalmaWidget.updateAll(it) }
+            com.mario.calma.notif.Reminders.clearDone(it)
+        }
     }
 
     // ---------- copia de seguridad ----------

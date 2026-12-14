@@ -65,5 +65,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Reminders.scheduleAll(this)
+        Reminders.clearDone(this)
     }
 }

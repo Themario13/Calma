@@ -155,6 +155,29 @@ object Reminders {
         ),
     )
 
+    /** Quita los avisos de cosas que ya has hecho (diario escrito, espacio seguro hecho, sueño apuntado…). */
+    fun clearDone(ctx: Context) {
+        runCatching {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.activeNotifications.forEach { sbn ->
+                val posted = java.time.Instant.ofEpochMilli(sbn.postTime).atZone(ZoneId.systemDefault()).toLocalDateTime()
+                val d = Store.diaryDate(posted).toString()
+                val done = when (sbn.id) {
+                    1 -> Store.entryFor(d) != null
+                    2, 4 -> Store.safeDoneOn(d)
+                    5 -> Store.quickLogs.any { it.timestamp >= sbn.postTime } || Store.entryFor(d) != null
+                    6 -> Store.morningFor(d) != null
+                    else -> false
+                }
+                if (done) nm.cancel(sbn.id)
+            }
+        }
+    }
+
+    fun cancel(ctx: Context, id: Int) {
+        runCatching { NotificationManagerCompat.from(ctx).cancel(id) }
+    }
+
     @SuppressLint("MissingPermission")
     fun show(ctx: Context, kind: String) {
         if (!notificationsAllowed(ctx)) return

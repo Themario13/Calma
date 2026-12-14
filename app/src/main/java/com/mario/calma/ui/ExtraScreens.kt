@@ -347,6 +347,8 @@ private fun PlaceField(label: String, value: String, hint: String, onChange: (St
 @Composable
 fun WeeklyScreen(onClose: () -> Unit, onOpen: (String) -> Unit) {
     BackHandler(onBack = onClose)
+    val wctx = LocalContext.current
+    LaunchedEffect(Unit) { com.mario.calma.notif.Reminders.cancel(wctx, 3) }
     val to = Store.diaryDate()
     val from = to.minusDays(6)
     val prevFrom = from.minusDays(7)
