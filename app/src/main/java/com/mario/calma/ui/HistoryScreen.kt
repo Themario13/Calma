@@ -269,8 +269,15 @@ private fun DetailBody(e: Entry, onDelete: () -> Unit) {
                     if (e.anxietyWhen.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp)); Label("Cuándo: " + e.anxietyWhen.joinToString(", "), color = C.Text)
                     }
+                    if (e.anxietyThought.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Label(
+                            "💭 Pensamiento: «${e.anxietyThought}»" + (if (e.thoughtBelief >= 0) " (me lo creía ${e.thoughtBelief}/10)" else ""),
+                            color = C.Text
+                        )
+                    }
                     if (e.anxietyDoing.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp)); Label("Qué hacía o pensaba: " + e.anxietyDoing, color = C.Text)
+                        Spacer(Modifier.height(8.dp)); Label("Qué hacía: " + e.anxietyDoing, color = C.Text)
                     }
                     if (e.triggers.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp)); Label("Desencadenantes: " + e.triggers.joinToString(", "), color = C.Text)
@@ -306,6 +313,10 @@ private fun DetailBody(e: Entry, onDelete: () -> Unit) {
                         Spacer(Modifier.height(8.dp))
                         val extra = (q.doing + listOfNotNull(q.place.ifBlank { null }) + q.emotions).joinToString(", ")
                         Text("⚡ ${q.time} · ${q.intensity}/10" + (if (extra.isNotBlank()) " · $extra" else ""), color = C.Text, fontSize = 14.sp)
+                        if (q.thought.isNotBlank()) Text(
+                            "💭 «${q.thought}»" + (if (q.belief >= 0) " (${q.belief}/10)" else ""),
+                            color = C.Lavender, fontSize = 13.sp
+                        )
                         if (q.note.isNotBlank()) Text(q.note, color = C.TextDim, fontSize = 13.sp)
                     }
                 }

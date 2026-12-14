@@ -65,6 +65,9 @@ data class Entry(
     val therapyWork: String = "",
     val sleepQuality: Int = 0,
     val sleepNotes: List<String> = emptyList(),
+    /** Pensamiento que tuviste cuando apareció la ansiedad, y cuánto te lo creías (0–10, -1 sin dato). */
+    val anxietyThought: String = "",
+    val thoughtBelief: Int = -1,
 ) {
     val localDate: LocalDate get() = LocalDate.parse(date)
 
@@ -96,6 +99,8 @@ data class Entry(
         put("therapyWork", therapyWork)
         put("sleepQuality", sleepQuality)
         put("sleepNotes", JSONArray(sleepNotes))
+        put("anxietyThought", anxietyThought)
+        put("thoughtBelief", thoughtBelief)
     }
 
     companion object {
@@ -127,6 +132,8 @@ data class Entry(
             therapyWork = o.optString("therapyWork"),
             sleepQuality = o.optInt("sleepQuality", 0),
             sleepNotes = o.strList("sleepNotes"),
+            anxietyThought = o.optString("anxietyThought"),
+            thoughtBelief = o.optInt("thoughtBelief", -1),
         )
     }
 }
@@ -185,6 +192,8 @@ data class QuickLog(
     val place: String,
     val emotions: List<String>,
     val note: String,
+    val thought: String = "",
+    val belief: Int = -1,
 ) {
     val hour: Int get() = time.substringBefore(":").toIntOrNull() ?: 12
 
@@ -197,6 +206,8 @@ data class QuickLog(
         put("place", place)
         put("emotions", JSONArray(emotions))
         put("note", note)
+        put("thought", thought)
+        put("belief", belief)
     }
 
     companion object {
@@ -209,6 +220,8 @@ data class QuickLog(
             place = o.optString("place"),
             emotions = o.strList("emotions"),
             note = o.optString("note"),
+            thought = o.optString("thought"),
+            belief = o.optInt("belief", -1),
         )
     }
 }

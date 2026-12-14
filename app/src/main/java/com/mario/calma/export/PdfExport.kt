@@ -147,7 +147,21 @@ object PdfExport {
             qls.sortedBy { it.timestamp }.takeLast(12).forEach { q ->
                 val extra = (q.doing + listOfNotNull(q.place.ifBlank { null })).joinToString(", ")
                 w.bullet("${short(LocalDate.parse(q.date))} ${q.time} · ${q.intensity}/10" +
-                    (if (extra.isNotBlank()) " · $extra" else "") + (if (q.note.isNotBlank()) " · «${q.note}»" else ""))
+                    (if (extra.isNotBlank()) " · $extra" else "") +
+                    (if (q.thought.isNotBlank()) " · pensamiento: «${q.thought}»" else "") +
+                    (if (q.note.isNotBlank()) " · ${q.note}" else ""))
+            }
+            w.y += 6f
+        }
+
+        // Pensamientos en momentos de ansiedad (registro de pensamientos)
+        val thoughts = (es.filter { it.anxietyThought.isNotBlank() }.map { Triple(it.localDate, "${it.anxiety}/10", it.anxietyThought to it.thoughtBelief) } +
+            qls.filter { it.thought.isNotBlank() }.map { Triple(LocalDate.parse(it.date), "${it.time} · ${it.intensity}/10", it.thought to it.belief) })
+            .sortedBy { it.first }
+        if (thoughts.isNotEmpty()) {
+            w.title("Pensamientos en momentos de ansiedad")
+            thoughts.forEach { (d, info, tb) ->
+                w.bullet("${short(d)} (${info}): «${tb.first}»" + (if (tb.second >= 0) " — me lo creía ${tb.second}/10" else ""))
             }
             w.y += 6f
         }
@@ -184,7 +198,8 @@ object PdfExport {
         line("Emociones", e.emotions.joinToString(", "))
         if (e.anxiety > 0) {
             line("Cuándo", e.anxietyWhen.joinToString(", "))
-            line("Qué hacía o pensaba", e.anxietyDoing)
+            line("Pensamiento", if (e.anxietyThought.isNotBlank()) "«${e.anxietyThought}»" + (if (e.thoughtBelief >= 0) " (me lo creía ${e.thoughtBelief}/10)" else "") else "")
+            line("Qué hacía", e.anxietyDoing)
             line("Desencadenantes", e.triggers.joinToString(", "))
             line("Qué hice", (e.coping + listOfNotNull(e.copingText.ifBlank { null })).joinToString(" · "))
         }

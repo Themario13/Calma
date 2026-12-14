@@ -148,7 +148,7 @@ object Analyzer {
             val labels = e.activities.map { "act|$it" } + e.emotions.map { "emo|$it" } +
                 e.places.map { "place|$it" } + e.triggers.map { "trig|$it" } + e.body.map { "body|$it" }
             labels.forEach { l -> labelCount[l] = (labelCount[l] ?: 0) + 1 }
-            tokens(e.dayText + " " + e.noticed + " " + e.anxietyDoing).forEach { t ->
+            tokens(e.dayText + " " + e.noticed + " " + e.anxietyDoing + " " + e.anxietyThought).forEach { t ->
                 occ[t] = (occ[t] ?: 0) + 1
                 val m = cooc.getOrPut(t) { HashMap() }
                 labels.forEach { l -> m[l] = (m[l] ?: 0) + 1 }

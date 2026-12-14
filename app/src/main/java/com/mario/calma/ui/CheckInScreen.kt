@@ -79,6 +79,14 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
     }
     var anxietyWhen by remember { mutableStateOf(existing?.anxietyWhen?.toSet() ?: emptySet()) }
     var anxietyDoing by remember { mutableStateOf(existing?.anxietyDoing ?: "") }
+    var anxietyThought by remember {
+        mutableStateOf(existing?.anxietyThought ?: todaysLogs.map { it.thought }.filter { it.isNotBlank() }.joinToString(" / "))
+    }
+    var thoughtBelief by remember {
+        mutableFloatStateOf(
+            (existing?.thoughtBelief?.takeIf { it >= 0 } ?: todaysLogs.map { it.belief }.filter { it >= 0 }.maxOrNull() ?: 7).toFloat()
+        )
+    }
     var triggers by remember { mutableStateOf(existing?.triggers?.toSet() ?: emptySet()) }
     var body by remember { mutableStateOf(existing?.body?.toSet() ?: emptySet()) }
     var coping by remember { mutableStateOf(existing?.coping?.toSet() ?: emptySet()) }
@@ -213,6 +221,8 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                 anxiety = anxiety.roundToInt(),
                 anxietyWhen = if (anxiety >= 1f) anxietyWhen.toList() else emptyList(),
                 anxietyDoing = if (anxiety >= 1f) anxietyDoing.trim() else "",
+                anxietyThought = if (anxiety >= 1f) anxietyThought.trim() else "",
+                thoughtBelief = if (anxiety >= 1f && anxietyThought.isNotBlank()) thoughtBelief.roundToInt() else -1,
                 triggers = if (anxiety >= 1f) triggers.toList() else emptyList(),
                 body = body.toList(),
                 coping = if (anxiety >= 1f) coping.toList() else emptyList(),
@@ -326,6 +336,7 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                                         "⚡ ${q.time} · ${q.intensity}/10" + (if (extra.isNotBlank()) " · $extra" else ""),
                                         color = C.Text, fontSize = 14.sp
                                     )
+                                    if (q.thought.isNotBlank()) Text("💭 «${q.thought}»", color = C.TextDim, fontSize = 13.sp)
                                 }
                             }
                         }
@@ -354,8 +365,9 @@ fun CheckInScreen(date: String, onClose: () -> Unit, onSafe: () -> Unit) {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 SectionLabel("¿Cuándo apareció?")
                                 PillGroup(Options.anxietyWhen, anxietyWhen, C.Peach) { anxietyWhen = toggle(anxietyWhen, it) }
-                                SectionLabel("¿Qué estabas haciendo o pensando?")
-                                CalmaField(anxietyDoing, { anxietyDoing = it }, "Estaba en… / Empecé a pensar en…")
+                                ThoughtBlock(anxietyThought, { anxietyThought = it }, thoughtBelief, { thoughtBelief = it }, now = false)
+                                SectionLabel("¿Qué estabas haciendo?")
+                                CalmaField(anxietyDoing, { anxietyDoing = it }, "Estaba en… / Acababa de…")
                                 SectionLabel("¿Qué crees que la provocó?")
                                 PillGroup(Options.triggers, triggers, C.Peach) { triggers = toggle(triggers, it) }
                                 SectionLabel("¿Qué hiciste para gestionarla?")

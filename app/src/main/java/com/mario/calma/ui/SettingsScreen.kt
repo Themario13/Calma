@@ -579,7 +579,8 @@ private fun entryText(e: Entry): String {
     if (e.emotions.isNotEmpty()) sb.appendLine("Emociones: ${e.emotions.joinToString(", ")}")
     if (e.anxiety > 0) {
         if (e.anxietyWhen.isNotEmpty()) sb.appendLine("Ansiedad – cuándo: ${e.anxietyWhen.joinToString(", ")}")
-        if (e.anxietyDoing.isNotBlank()) sb.appendLine("Ansiedad – qué hacía/pensaba: ${e.anxietyDoing}")
+        if (e.anxietyThought.isNotBlank()) sb.appendLine("Ansiedad – pensamiento: «${e.anxietyThought}»" + (if (e.thoughtBelief >= 0) " (me lo creía ${e.thoughtBelief}/10)" else ""))
+        if (e.anxietyDoing.isNotBlank()) sb.appendLine("Ansiedad – qué hacía: ${e.anxietyDoing}")
         if (e.triggers.isNotEmpty()) sb.appendLine("Ansiedad – desencadenantes: ${e.triggers.joinToString(", ")}")
         if (e.coping.isNotEmpty() || e.copingText.isNotBlank()) {
             sb.appendLine("Ansiedad – qué hice: ${(e.coping + listOfNotNull(e.copingText.ifBlank { null })).joinToString(" · ")}")

@@ -48,6 +48,8 @@ fun QuickLogScreen(onClose: () -> Unit, onSos: () -> Unit) {
     var place by remember { mutableStateOf("") }
     var emotions by remember { mutableStateOf(setOf<String>()) }
     var note by remember { mutableStateOf("") }
+    var thought by remember { mutableStateOf("") }
+    var belief by remember { mutableFloatStateOf(7f) }
     var saved by remember { mutableStateOf(false) }
     val now = remember { LocalTime.now() }
     val placeOptions = remember { (Options.places + Store.knownPlaces).distinct() }
@@ -102,6 +104,7 @@ fun QuickLogScreen(onClose: () -> Unit, onSos: () -> Unit) {
                 }
                 CalmaSlider(intensity, { intensity = it }, 0f..10f, 9, anxietyColor(intensity.roundToInt()))
             }
+            ThoughtBlock(thought, { thought = it }, belief, { belief = it }, now = true)
             SectionLabel("¿Qué estabas haciendo?")
             PillGroup(Options.doingNow, doing, C.Peach) { doing = if (it in doing) doing - it else doing + it }
             SectionLabel("¿Dónde estás?")
@@ -111,7 +114,7 @@ fun QuickLogScreen(onClose: () -> Unit, onSos: () -> Unit) {
                 listOf("Nervios", "Miedo", "Agobio", "Tristeza", "Irritabilidad", "Culpa", "Vergüenza", "Inquietud"),
                 emotions, C.Rose
             ) { emotions = if (it in emotions) emotions - it else emotions + it }
-            CalmaField(note, { note = it }, "¿Algo más? Un pensamiento, qué ha pasado… (opcional)", minLines = 2)
+            CalmaField(note, { note = it }, "¿Algo más? Qué ha pasado… (opcional)", minLines = 2)
             Spacer(Modifier.height(8.dp))
         }
         GradientButton("Guardar", Modifier
@@ -128,6 +131,8 @@ fun QuickLogScreen(onClose: () -> Unit, onSos: () -> Unit) {
                     place = place,
                     emotions = emotions.toList(),
                     note = note.trim(),
+                    thought = thought.trim(),
+                    belief = if (thought.isBlank()) -1 else belief.roundToInt(),
                 )
             )
             saved = true
@@ -571,6 +576,32 @@ fun LockScreen(prefs: Prefs, onUnlock: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+/** Registro del pensamiento que acompañó a la ansiedad (lo que pidió tu psicóloga). */
+@Composable
+fun ThoughtBlock(thought: String, onThought: (String) -> Unit, belief: Float, onBelief: (Float) -> Unit, now: Boolean) {
+    GlassCard(Modifier.fillMaxWidth(), tint = C.Lavender, padding = 16.dp) {
+        Text(
+            if (now) "💭 ¿Qué pensamiento has tenido?" else "💭 ¿Qué pensamiento tuviste en ese momento?",
+            color = C.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(4.dp))
+        Label("Escríbelo tal cual te pasó por la cabeza, aunque suene exagerado.")
+        Spacer(Modifier.height(10.dp))
+        CalmaField(thought, onThought, "«Voy a quedar fatal», «No voy a poder», «Algo malo va a pasar»…", minLines = 2)
+        if (thought.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (now) "¿Cuánto te lo crees ahora mismo?" else "¿Cuánto te lo creías?",
+                    color = C.Text, fontSize = 15.sp, modifier = Modifier.weight(1f)
+                )
+                Text("${belief.roundToInt()}/10", color = C.Lavender, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
+            CalmaSlider(belief, onBelief, 0f..10f, 9, C.Lavender)
         }
     }
 }
